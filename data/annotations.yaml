@@ -1,0 +1,48 @@
+# Benchmark annotations: where and when the accident happens in each test clip.
+#   t      = the moment of impact (seconds)
+#   x, y   = the impact location in the image (0..1), used so the perturbations hit exactly there
+#   before/after = matching tolerance (seconds)
+# Clips without `incidents` are used for false alarms (the system must NOT alert).
+# Add your own clips here (especially hours of normal traffic from the Giroc camera).
+
+clips:
+  - name: bikecrash
+    file: data/videos/bikecrash.mp4
+    kind: crash
+    note: "Fixed intersection camera, a cyclist falls at ~11.5 s, the ambulance arrives at ~19 s"
+    incidents:
+      - {t: 11.5, x: 0.72, y: 0.40}
+    overrides:
+      detector: {tiles: [2, 2]}   # on CPU/ONNX 640 the fallen bicycle is too small; on the GPU use imgsz 1280
+
+  - name: intersection
+    file: data/videos/accident.mp4
+    kind: crash
+    note: "Stationary camera at a traffic light, side collision at ~5 s. After 12.8 s the camera moves off (no longer fixed)"
+    max_seconds: 12.5
+    incidents:
+      - {t: 5.0, x: 0.30, y: 0.64}
+
+  # au2.mp4 (night, a car into a building) is NOT included as a crash: it is a montage cutting between
+  # cameras every 1-2 s, so not a fixed camera. The system detects the cuts and draws no conclusions on it.
+
+  # clips filmed from a car (the camera is NOT fixed): the system must recognise this and not alert
+  - name: dashcam_truck
+    file: data/videos/crash4.mp4
+    kind: moving_camera
+  - name: dashcam_compilation
+    file: data/videos/crash7.mp4
+    kind: moving_camera
+  - name: night_montage
+    file: data/videos/au2.mp4
+    kind: montage
+
+  # Normal traffic from the Giroc camera (no accident in it): false alarms per hour, with the camera's zones.
+  # Record more with scripts/record_stream.py. Never learn (--learn) from a clip that is also scored here.
+  - name: giroc_normal_1
+    file: data/videos/giroc_cam04_20261107-1736.mp4
+    kind: normal
+    camera: configs/cameras/giroc_cam04.yaml
+    note: "15 min, Saturday 7 Nov 2026 from 17:36 (dusk, lights coming on)"
+    overrides:
+      processing: {target_fps: 15}
