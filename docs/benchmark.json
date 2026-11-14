@@ -1,0 +1,603 @@
+[
+  {
+    "clip": "bikecrash",
+    "kind": "crash",
+    "scenario": "clean",
+    "gt": 1,
+    "detected": 1,
+    "false_alarms": 0,
+    "time_to_alert_s": 3.81,
+    "inferred": false,
+    "frames": 270,
+    "wall_s": 85.3,
+    "detector": "onnx:yolo26n.onnx@640+tiles2x2",
+    "camera_flags": [],
+    "perturb": [],
+    "incidents": [
+      {
+        "id": 1,
+        "state": "confirmed",
+        "score": 0.926,
+        "impact_ts": 11.31,
+        "confirmed_ts": 15.315,
+        "kinds": [
+          "COLLISION",
+          "HARD_BRAKE",
+          "STOPPED_ABRUPT",
+          "VANISHED_IN_ROAD"
+        ],
+        "inferred": false
+      }
+    ]
+  },
+  {
+    "clip": "bikecrash",
+    "kind": "crash",
+    "scenario": "bird",
+    "gt": 1,
+    "detected": 1,
+    "false_alarms": 0,
+    "time_to_alert_s": 3.81,
+    "inferred": false,
+    "frames": 270,
+    "wall_s": 88.7,
+    "detector": "onnx:yolo26n.onnx@640+tiles2x2",
+    "camera_flags": [
+      "occluded"
+    ],
+    "perturb": [
+      "bird@11.150:0.9:y=0.400,size=0.45,x0=0.370,x1=1.170"
+    ],
+    "incidents": [
+      {
+        "id": 1,
+        "state": "confirmed",
+        "score": 0.925,
+        "impact_ts": 11.31,
+        "confirmed_ts": 15.315,
+        "kinds": [
+          "COLLISION",
+          "HARD_BRAKE",
+          "STOPPED_ABRUPT",
+          "VANISHED_IN_ROAD"
+        ],
+        "inferred": false
+      }
+    ]
+  },
+  {
+    "clip": "bikecrash",
+    "kind": "crash",
+    "scenario": "blot",
+    "gt": 1,
+    "detected": 1,
+    "false_alarms": 0,
+    "time_to_alert_s": 3.71,
+    "inferred": false,
+    "frames": 270,
+    "wall_s": 89.4,
+    "detector": "onnx:yolo26n.onnx@640+tiles2x2",
+    "camera_flags": [
+      "occluded"
+    ],
+    "perturb": [
+      "blot@10.900:1.6:x=0.720,y=0.400,r=0.16"
+    ],
+    "incidents": [
+      {
+        "id": 1,
+        "state": "confirmed",
+        "score": 0.912,
+        "impact_ts": 10.81,
+        "confirmed_ts": 15.215,
+        "kinds": [
+          "COLLISION",
+          "OCCLUDED_ANOMALY",
+          "STOPPED_ABRUPT"
+        ],
+        "inferred": false
+      }
+    ]
+  },
+  {
+    "clip": "bikecrash",
+    "kind": "crash",
+    "scenario": "rain",
+    "gt": 1,
+    "detected": 0,
+    "false_alarms": 0,
+    "time_to_alert_s": null,
+    "inferred": false,
+    "frames": 270,
+    "wall_s": 96.5,
+    "detector": "onnx:yolo26n.onnx@640+tiles2x2",
+    "camera_flags": [],
+    "perturb": [
+      "rain@0:9999:intensity=0.8"
+    ],
+    "incidents": []
+  },
+  {
+    "clip": "bikecrash",
+    "kind": "crash",
+    "scenario": "fog",
+    "gt": 1,
+    "detected": 1,
+    "false_alarms": 0,
+    "time_to_alert_s": 7.22,
+    "inferred": false,
+    "frames": 270,
+    "wall_s": 89.9,
+    "detector": "onnx:yolo26n.onnx@640+tiles2x2",
+    "camera_flags": [],
+    "perturb": [
+      "fog@0:9999:strength=0.45"
+    ],
+    "incidents": [
+      {
+        "id": 1,
+        "state": "expired",
+        "score": 0.3,
+        "impact_ts": 11.31,
+        "confirmed_ts": null,
+        "kinds": [
+          "VANISHED_IN_ROAD"
+        ],
+        "inferred": true
+      },
+      {
+        "id": 2,
+        "state": "confirmed",
+        "score": 0.805,
+        "impact_ts": 15.118,
+        "confirmed_ts": 18.719,
+        "kinds": [
+          "COLLISION",
+          "STOPPED_ABRUPT"
+        ],
+        "inferred": false
+      }
+    ]
+  },
+  {
+    "clip": "bikecrash",
+    "kind": "crash",
+    "scenario": "night",
+    "gt": 1,
+    "detected": 1,
+    "false_alarms": 0,
+    "time_to_alert_s": 3.81,
+    "inferred": false,
+    "frames": 270,
+    "wall_s": 100.8,
+    "detector": "onnx:yolo26n.onnx@640+tiles2x2",
+    "camera_flags": [],
+    "perturb": [
+      "night@0:9999:gamma=2.2,noise=6"
+    ],
+    "incidents": [
+      {
+        "id": 1,
+        "state": "confirmed",
+        "score": 0.784,
+        "impact_ts": 11.712,
+        "confirmed_ts": 15.315,
+        "kinds": [
+          "HARD_BRAKE",
+          "STOPPED_ABRUPT"
+        ],
+        "inferred": false
+      }
+    ]
+  },
+  {
+    "clip": "bikecrash",
+    "kind": "crash",
+    "scenario": "shake",
+    "gt": 1,
+    "detected": 1,
+    "false_alarms": 0,
+    "time_to_alert_s": 4.42,
+    "inferred": false,
+    "frames": 270,
+    "wall_s": 84.7,
+    "detector": "onnx:yolo26n.onnx@640+tiles2x2",
+    "camera_flags": [
+      "shake"
+    ],
+    "perturb": [
+      "shake@9.500:5:px=5"
+    ],
+    "incidents": [
+      {
+        "id": 1,
+        "state": "confirmed",
+        "score": 0.93,
+        "impact_ts": 11.31,
+        "confirmed_ts": 15.916,
+        "kinds": [
+          "COLLISION",
+          "HARD_BRAKE",
+          "STOPPED_ABRUPT",
+          "VANISHED_IN_ROAD"
+        ],
+        "inferred": false
+      }
+    ]
+  },
+  {
+    "clip": "bikecrash",
+    "kind": "crash",
+    "scenario": "dropout",
+    "gt": 1,
+    "detected": 1,
+    "false_alarms": 0,
+    "time_to_alert_s": 3.81,
+    "inferred": true,
+    "frames": 264,
+    "wall_s": 85.0,
+    "detector": "onnx:yolo26n.onnx@640+tiles2x2",
+    "camera_flags": [],
+    "perturb": [
+      "drop@11.300:0.6"
+    ],
+    "incidents": [
+      {
+        "id": 1,
+        "state": "confirmed",
+        "score": 0.729,
+        "impact_ts": 11.21,
+        "confirmed_ts": 15.315,
+        "kinds": [
+          "OCCLUDED_ANOMALY",
+          "STOPPED_ABRUPT"
+        ],
+        "inferred": true
+      }
+    ]
+  },
+  {
+    "clip": "intersection",
+    "kind": "crash",
+    "scenario": "clean",
+    "gt": 1,
+    "detected": 1,
+    "false_alarms": 0,
+    "time_to_alert_s": 3.3,
+    "inferred": false,
+    "frames": 126,
+    "wall_s": 9.5,
+    "detector": "onnx:yolo26n.onnx@640",
+    "camera_flags": [
+      "shake"
+    ],
+    "perturb": [],
+    "incidents": [
+      {
+        "id": 1,
+        "state": "confirmed",
+        "score": 0.838,
+        "impact_ts": 4.9,
+        "confirmed_ts": 8.3,
+        "kinds": [
+          "COLLISION",
+          "HARD_BRAKE",
+          "STOPPED_ABRUPT"
+        ],
+        "inferred": false
+      }
+    ]
+  },
+  {
+    "clip": "intersection",
+    "kind": "crash",
+    "scenario": "bird",
+    "gt": 1,
+    "detected": 1,
+    "false_alarms": 0,
+    "time_to_alert_s": 3.4,
+    "inferred": false,
+    "frames": 126,
+    "wall_s": 9.1,
+    "detector": "onnx:yolo26n.onnx@640",
+    "camera_flags": [
+      "occluded",
+      "shake"
+    ],
+    "perturb": [
+      "bird@4.650:0.9:y=0.640,size=0.45,x0=-0.050,x1=0.750"
+    ],
+    "incidents": [
+      {
+        "id": 1,
+        "state": "confirmed",
+        "score": 0.923,
+        "impact_ts": 4.9,
+        "confirmed_ts": 8.4,
+        "kinds": [
+          "COLLISION",
+          "HARD_BRAKE",
+          "OCCLUDED_ANOMALY",
+          "STOPPED_ABRUPT"
+        ],
+        "inferred": false
+      }
+    ]
+  },
+  {
+    "clip": "intersection",
+    "kind": "crash",
+    "scenario": "blot",
+    "gt": 1,
+    "detected": 0,
+    "false_alarms": 0,
+    "time_to_alert_s": null,
+    "inferred": false,
+    "frames": 126,
+    "wall_s": 9.6,
+    "detector": "onnx:yolo26n.onnx@640",
+    "camera_flags": [
+      "occluded",
+      "shake"
+    ],
+    "perturb": [
+      "blot@4.400:1.6:x=0.300,y=0.640,r=0.16"
+    ],
+    "incidents": [
+      {
+        "id": 1,
+        "state": "candidate",
+        "score": 0.452,
+        "impact_ts": 6.3,
+        "confirmed_ts": null,
+        "kinds": [
+          "STOPPED_ABRUPT"
+        ],
+        "inferred": false
+      }
+    ]
+  },
+  {
+    "clip": "intersection",
+    "kind": "crash",
+    "scenario": "rain",
+    "gt": 1,
+    "detected": 1,
+    "false_alarms": 0,
+    "time_to_alert_s": 3.4,
+    "inferred": false,
+    "frames": 126,
+    "wall_s": 12.1,
+    "detector": "onnx:yolo26n.onnx@640",
+    "camera_flags": [
+      "shake"
+    ],
+    "perturb": [
+      "rain@0:9999:intensity=0.8"
+    ],
+    "incidents": [
+      {
+        "id": 1,
+        "state": "confirmed",
+        "score": 0.923,
+        "impact_ts": 4.9,
+        "confirmed_ts": 8.4,
+        "kinds": [
+          "COLLISION",
+          "OCCLUDED_ANOMALY",
+          "STOPPED_ABRUPT"
+        ],
+        "inferred": false
+      }
+    ]
+  },
+  {
+    "clip": "intersection",
+    "kind": "crash",
+    "scenario": "fog",
+    "gt": 1,
+    "detected": 1,
+    "false_alarms": 0,
+    "time_to_alert_s": 3.3,
+    "inferred": false,
+    "frames": 126,
+    "wall_s": 9.2,
+    "detector": "onnx:yolo26n.onnx@640",
+    "camera_flags": [
+      "shake"
+    ],
+    "perturb": [
+      "fog@0:9999:strength=0.45"
+    ],
+    "incidents": [
+      {
+        "id": 1,
+        "state": "confirmed",
+        "score": 0.878,
+        "impact_ts": 4.8,
+        "confirmed_ts": 8.3,
+        "kinds": [
+          "COLLISION",
+          "HARD_BRAKE",
+          "STOPPED_ABRUPT"
+        ],
+        "inferred": false
+      }
+    ]
+  },
+  {
+    "clip": "intersection",
+    "kind": "crash",
+    "scenario": "night",
+    "gt": 1,
+    "detected": 1,
+    "false_alarms": 0,
+    "time_to_alert_s": 3.3,
+    "inferred": false,
+    "frames": 126,
+    "wall_s": 16.3,
+    "detector": "onnx:yolo26n.onnx@640",
+    "camera_flags": [
+      "shake"
+    ],
+    "perturb": [
+      "night@0:9999:gamma=2.2,noise=6"
+    ],
+    "incidents": [
+      {
+        "id": 1,
+        "state": "confirmed",
+        "score": 0.821,
+        "impact_ts": 4.9,
+        "confirmed_ts": 8.3,
+        "kinds": [
+          "COLLISION",
+          "HARD_BRAKE",
+          "STOPPED_ABRUPT"
+        ],
+        "inferred": false
+      }
+    ]
+  },
+  {
+    "clip": "intersection",
+    "kind": "crash",
+    "scenario": "shake",
+    "gt": 1,
+    "detected": 1,
+    "false_alarms": 0,
+    "time_to_alert_s": 3.3,
+    "inferred": false,
+    "frames": 126,
+    "wall_s": 9.2,
+    "detector": "onnx:yolo26n.onnx@640",
+    "camera_flags": [
+      "shake"
+    ],
+    "perturb": [
+      "shake@3.000:5:px=5"
+    ],
+    "incidents": [
+      {
+        "id": 1,
+        "state": "confirmed",
+        "score": 0.876,
+        "impact_ts": 4.5,
+        "confirmed_ts": 8.3,
+        "kinds": [
+          "COLLISION",
+          "HARD_BRAKE",
+          "STOPPED_ABRUPT"
+        ],
+        "inferred": false
+      }
+    ]
+  },
+  {
+    "clip": "intersection",
+    "kind": "crash",
+    "scenario": "dropout",
+    "gt": 1,
+    "detected": 1,
+    "false_alarms": 0,
+    "time_to_alert_s": 4.8,
+    "inferred": true,
+    "frames": 120,
+    "wall_s": 8.6,
+    "detector": "onnx:yolo26n.onnx@640",
+    "camera_flags": [
+      "shake"
+    ],
+    "perturb": [
+      "drop@4.800:0.6"
+    ],
+    "incidents": [
+      {
+        "id": 1,
+        "state": "confirmed",
+        "score": 0.824,
+        "impact_ts": 4.7,
+        "confirmed_ts": 9.8,
+        "kinds": [
+          "COLLISION",
+          "OCCLUDED_ANOMALY",
+          "STOPPED_ABRUPT"
+        ],
+        "inferred": true
+      }
+    ]
+  },
+  {
+    "clip": "dashcam_truck",
+    "kind": "moving_camera",
+    "scenario": "clean",
+    "gt": 0,
+    "detected": 0,
+    "false_alarms": 0,
+    "time_to_alert_s": null,
+    "inferred": false,
+    "frames": 180,
+    "wall_s": 14.7,
+    "detector": "onnx:yolo26n.onnx@640",
+    "camera_flags": [
+      "occluded",
+      "scene_cut"
+    ],
+    "perturb": [],
+    "incidents": []
+  },
+  {
+    "clip": "dashcam_compilation",
+    "kind": "moving_camera",
+    "scenario": "clean",
+    "gt": 0,
+    "detected": 0,
+    "false_alarms": 0,
+    "time_to_alert_s": null,
+    "inferred": false,
+    "frames": 606,
+    "wall_s": 47.8,
+    "detector": "onnx:yolo26n.onnx@640",
+    "camera_flags": [
+      "camera_moving",
+      "occluded",
+      "scene_cut",
+      "shake"
+    ],
+    "perturb": [],
+    "incidents": [
+      {
+        "id": 1,
+        "state": "expired",
+        "score": 0.736,
+        "impact_ts": 1.9,
+        "confirmed_ts": null,
+        "kinds": [
+          "COLLISION",
+          "OCCLUDED_ANOMALY"
+        ],
+        "inferred": true
+      }
+    ]
+  },
+  {
+    "clip": "night_montage",
+    "kind": "montage",
+    "scenario": "clean",
+    "gt": 0,
+    "detected": 0,
+    "false_alarms": 0,
+    "time_to_alert_s": null,
+    "inferred": false,
+    "frames": 160,
+    "wall_s": 12.4,
+    "detector": "onnx:yolo26n.onnx@640",
+    "camera_flags": [
+      "blur",
+      "occluded",
+      "scene_cut"
+    ],
+    "perturb": [],
+    "incidents": []
+  }
+]
