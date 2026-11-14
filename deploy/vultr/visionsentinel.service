@@ -1,0 +1,19 @@
+[Unit]
+Description=VisionSentinel - accident detection and the dashboard
+After=network-online.target ollama.service
+Wants=network-online.target ollama.service
+
+[Service]
+User=vs
+Group=vs
+WorkingDirectory=/opt/visionsentinel
+# KEY=value lines, read by systemd (never run as a script). Secrets stay in this file, out of git.
+EnvironmentFile=-/opt/visionsentinel/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=YOLO_CONFIG_DIR=/opt/visionsentinel/runs/.ultralytics
+ExecStart=/bin/bash /opt/visionsentinel/deploy/vultr/start.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
