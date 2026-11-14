@@ -1,0 +1,15 @@
+# Truth for scripts/eval_vlm.py: dossier folder name (or the start of it) -> accident | normal
+# Real crashes: every dossier made from these ACCIDENT test clips
+KJdY94Xu5x0_00: accident
+OJkIuYwVcHA_00: accident
+9fKAb-gGLRM_1_00: accident
+# The 3 false alarms of the first live hour at Giroc (7 Nov 2026): normal traffic
+giroc_cam04_20261107-164858_3: normal
+giroc_cam04_20261107-164913_4: normal
+giroc_cam04_20261107-165022_5: normal
+bikecrash: accident
+LQ3ERldwsJQ_00: accident
+# 13 Nov 2026: accident.mp4 (a real side collision at a traffic light) and a live Giroc false alarm in the rain (cars
+# waiting at the NE give-way line, a passing van overlapping them; the local AI said "no, 0.98")
+accident: accident
+giroc_cam04_20261113-133457_22: normal
