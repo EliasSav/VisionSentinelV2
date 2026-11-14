@@ -1,0 +1,34 @@
+# The live Giroc camera: the roundabout at Str. Semenic x Str. Trandafirilor (Timișoara area).
+# Public stream of Giroc town hall (giroc.ro -> camvia.io player -> HLS, 2688x1520 @ 25 fps).
+# The player's link is signed and expires after ~4 h, so we name the PAGE, not the link: the app
+# finds a fresh link when it starts, whenever the stream drops, and shortly before the link expires.
+#   python -m visionsentinel.run --camera configs/cameras/giroc_cam04.yaml --model models/yolo26m.pt --imgsz 1280 --web
+# Check the stream alone first:  python scripts/check_stream.py configs/cameras/giroc_cam04.yaml
+# If giroc.ro is down or blocks the request, point at the player itself:
+#   source: "page:https://camvia.io/player/embed.php?cam=cam1snd&k=cbR84mHRef"
+# A direct stream URL also works (e.g. your own camera): put it in .env and use source: "env:GIROC_STREAM_URL".
+camera:
+  id: giroc_cam04
+  name: "Giroc · Semenic × Trandafirilor roundabout"
+  source: "page:https://www.giroc.ro/camera-live-giroc"
+  # Context for the AI check: what is normal at this spot
+  scene: >-
+    A busy single-lane roundabout seen from a pole on one corner, with zebra crossings on every arm.
+    Cars stop at the give-way lines before entering, queue at busy times, and park along the street at the
+    top right and in front of the houses. Pedestrians walk on the pavements and cross at the zebra crossings;
+    people walking to, getting into or out of a parked car are normal. Far vehicles near the top edge are
+    small and blurry.
+  lat: 45.7003
+  lng: 21.2336
+  # The roadway area (normalized 0..1 coordinates, clockwise). Empty = the whole image.
+  roi: []
+  # Areas where stopping is normal (stop line at a light, parking) - to be drawn from the camera image.
+  stop_zones: []
+  # Image -> map calibration (>= 4 landmarks visible in the image and on the map). Enables speeds in km/h
+  # and the exact GPS position of the incident. To be filled in with a calibration tool (next stage).
+  calib_image: []
+  calib_geo: []
+
+processing:
+  max_width: 1920             # the camera sends 2688x1520; 1920 wide is plenty for detection at 1280
+  target_fps: 15              # a live camera can't be "fast-forwarded": process ~15 of its 25 frames/s
