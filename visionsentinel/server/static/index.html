@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VisionSentinel Command</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36' fill='none'%3E%3Cpath d='m18 3 14 8v14l-14 8-14-8V11Z' stroke='%23b0dc87' stroke-width='2.4'/%3E%3Cpath d='m10 13 8 12 8-12M14 13l4 6 4-6' stroke='%23b0dc87' stroke-width='2.6'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-tone="green">
+  <header class="top">
+    <a class="brand" href="#overview" aria-label="VisionSentinel, back to the top">
+      <svg class="emblem" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <path d="m18 3 14 8v14l-14 8-14-8V11Z" stroke="currentColor" stroke-width="1.8"/>
+        <path d="m10 13 8 12 8-12M14 13l4 6 4-6" stroke="currentColor" stroke-width="2"/>
+      </svg>
+      <span>VISION<b>SENTINEL</b><small>TRAFFIC INTELLIGENCE</small></span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="/" data-nav="home"><svg viewBox="0 0 24 24"><path d="m3 11 9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/></svg>Home</a>
+      <a href="#overview" class="selected" data-nav="overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Overview</a>
+      <a href="#case" data-nav="case"><svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 7 3 7 3 8H3c0-1 3-1 3-8m4 12h4"/></svg>Incidents<b id="navCount" hidden></b></a>
+      <a href="#journal" data-nav="journal"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Journal</a>
+      <a href="#system" data-nav="system"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9zM9 1v3m6-3v3M9 20v3m6-3v3M1 9h3m-3 6h3m16-6h3m-3 6h3"/></svg>System</a>
+    </nav>
+    <div class="top-tools">
+      <span class="pill green" id="procPill"><i></i>LOCAL PROCESSING</span>
+      <span class="link" id="link"><i class="dot"></i><span id="linkText">connecting</span></span>
+      <span class="date" id="clock">--:--:--</span>
+      <button class="round" id="soundBtn" type="button" aria-pressed="false" title="Sound alerts: off">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9Z"/><path class="sound-on" d="M16 9a4 4 0 0 1 0 6m2.5-8.5a7.5 7.5 0 0 1 0 11"/><path class="sound-off" d="m16 9 5 6m0-6-5 6"/></svg>
+        <span class="sr-only">Sound alerts</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="overview">
+    <section class="intro">
+      <div>
+        <p class="eyebrow" id="introEyebrow">CAMERA WORKSPACE</p>
+        <h1 id="cameraName">Connecting to the camera…</h1>
+        <p class="intro-sub" id="cameraSub">Connecting to the camera…</p>
+      </div>
+      <div class="location" id="sourcePill">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2Z M9 3v16 M15 5v16"/></svg>
+        <span id="sourceText">Waiting for the source</span>
+      </div>
+    </section>
+
+    <section class="alert-banner" id="banner" role="status" aria-live="polite">
+      <span class="alert-symbol" id="bannerSymbol">✓</span>
+      <div>
+        <strong id="bannerTitle">All clear. Eyes on the road.</strong>
+        <p id="bannerText">Waiting for the first frames.</p>
+      </div>
+      <button class="primary start-btn" type="button" id="startBtn" hidden>Start the clip <svg viewBox="0 0 24 24"><path d="M7 5v14l11-7Z"/></svg></button>
+      <a href="#case" id="bannerAction" hidden>Open incident <svg viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
+    </section>
+
+    <div class="grid">
+      <section class="panel camera-panel" aria-label="Live camera">
+        <div class="stage-head"><span><i class="dot green" id="stageDot"></i> CAMERA WORKSPACE</span><span id="stageRight">01 / CONNECTING</span></div>
+        <div class="panel-heading">
+          <div><span class="eyebrow">SELECTED SOURCE</span><h2><span id="sourceTitle">Camera</span> <span class="tiny-tag" id="sourceTag">…</span></h2></div>
+          <span class="heading-tools"><span class="muted" id="sourceMeta"></span><a class="edit-zones" href="/zones">Edit zones</a></span>
+        </div>
+        <div class="viewport" id="video">
+          <canvas id="view" aria-label="The camera image with what the system detects drawn on top"></canvas>
+          <img id="stream" alt="The camera image with what the system detects" hidden>
+          <div class="image-shade" aria-hidden="true"></div>
+          <div class="feed-top">
+            <span class="feed-brand"><svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="m18 3 14 8v14l-14 8-14-8V11Z" stroke="currentColor" stroke-width="1.8"/><path d="m10 13 8 12 8-12M14 13l4 6 4-6" stroke="currentColor" stroke-width="2"/></svg>VISION SENTINEL</span>
+            <span class="feed-mode" id="feedMode"><i></i>CONNECTING</span>
+          </div>
+          <div class="feed-bottom">
+            <div>
+              <span class="feed-status" id="feedStatus">TRAFFIC NORMAL</span>
+              <span class="feed-detail" id="feedDetail">Waiting for the first frames</span>
+            </div>
+            <span class="frame-stamp" id="frameStamp">FRAME —<br>—</span>
+          </div>
+          <div class="video-empty" id="videoEmpty">Waiting for the first frames from the camera</div>
+        </div>
+        <div class="video-toolbar">
+          <span class="toolbar-status"><i class="dot green" id="toolbarDot"></i><span id="toolbarText">Watching the road</span></span>
+          <span class="legend" aria-label="Legend">
+            <span><i class="key vehicle"></i>Vehicle</span>
+            <span><i class="key two"></i>Two-wheeler</span>
+            <span><i class="key person"></i>Pedestrian</span>
+            <span><i class="key lost"></i>Out of sight</span>
+            <span><i class="key occ"></i>Covered</span>
+            <span><i class="key zone"></i>Zones</span>
+          </span>
+          <fieldset class="layers" id="layers">
+            <legend class="sr-only">Overlay layers</legend>
+            <label><input type="checkbox" data-layer="boxes" checked><span>Boxes</span></label>
+            <label><input type="checkbox" data-layer="labels" checked><span>Labels</span></label>
+            <label><input type="checkbox" data-layer="trails" checked><span>Trails</span></label>
+            <label><input type="checkbox" data-layer="occlusion" checked><span>Occlusion map</span></label>
+            <label><input type="checkbox" data-layer="zones"><span>Zones</span></label>
+          </fieldset>
+        </div>
+      </section>
+
+      <section class="panel case-panel" id="case" aria-label="Case file">
+        <div id="caseBody"></div>
+      </section>
+
+      <section class="panel timeline-panel" aria-label="The last minute">
+        <div class="panel-heading">
+          <div><span class="eyebrow">EVENT RECONSTRUCTION</span><h2>Before. During. After.</h2></div>
+          <span class="chart-key">
+            <span><i class="k-line"></i>road users</span>
+            <span><i class="k-vis"></i>visibility</span>
+            <span><i class="k-imp"></i>impact</span>
+            <span><i class="k-aft"></i>aftermath</span>
+          </span>
+        </div>
+        <canvas id="lane" aria-label="Road users, visibility and signals over the last minute"></canvas>
+        <div class="timeline-labels"><span>−60 s</span><span>−30 s</span><span>now</span></div>
+      </section>
+
+      <section class="panel traffic-panel" aria-label="Traffic composition">
+        <div class="panel-heading">
+          <div><span class="eyebrow">TRAFFIC COMPOSITION</span><h2>A pulse of the junction</h2></div>
+          <span class="tiny-tag">LIVE COUNT</span>
+        </div>
+        <div class="traffic-total">
+          <strong id="usersTotal">0</strong>
+          <div>road users<small id="usersWindow">since the start</small></div>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 14 5-5 4 4 7-8M14 5h6v6"/></svg>
+        </div>
+        <div class="composition-bar" id="compBar"><i></i><i></i><i></i><i></i></div>
+        <div class="composition-legend">
+          <span><i></i>Cars <b id="cCars">0</b></span>
+          <span><i></i>Two-wheelers <b id="cTwo">0</b></span>
+          <span><i></i>Heavy vehicles <b id="cHeavy">0</b></span>
+          <span><i></i>Pedestrians <b id="cPed">0</b></span>
+        </div>
+        <div class="traffic-foot"><span id="tracksNote">Distinct tracks, counted on this device</span><span id="nowTracked">0 in view now</span></div>
+      </section>
+
+      <section class="panel journal-panel" id="journal" aria-label="System journal">
+        <div class="panel-heading">
+          <div><span class="eyebrow">SYSTEM JOURNAL</span><h2>A transparent sequence</h2></div>
+          <span class="tiny-tag" id="journalCount">0</span>
+        </div>
+        <ol class="activity" id="log"></ol>
+      </section>
+
+      <section class="panel node-panel" id="system" aria-label="System">
+        <div class="panel-heading">
+          <div><span class="eyebrow" id="infraEyebrow">EDGE INFRASTRUCTURE</span><h2 id="infraTitle">Quietly working. Locally.</h2></div>
+          <span class="dot green" id="nodeDot"></span>
+        </div>
+        <div class="node-body">
+          <div class="node-row"><span>Detection</span><strong id="nDetector">—</strong></div>
+          <div class="node-row"><span>AI verification</span><strong id="nVerifier">—</strong></div>
+          <div class="node-row" id="nSecondRow" hidden><span>Second opinion</span><strong id="nSecond">—</strong></div>
+          <div class="node-row" id="nHistoryRow" hidden><span>History</span><strong id="nHistory">—</strong></div>
+          <div class="node-row" id="nVolRow" hidden><span>Volunteers</span><strong id="nVol">—</strong></div>
+          <div class="node-row"><span>Alert delivery</span><strong id="nDelivery">—</strong></div>
+          <div class="node-row"><span>Video</span><strong id="nVideo">—</strong></div>
+          <div class="node-row"><span>Stream</span><strong id="nStream">—</strong></div>
+          <div class="node-row"><span>Normal traffic</span><strong id="nNormal">—</strong></div>
+          <div class="node-stages" id="stages"><span data-stage="0"><i></i>Observe</span><b>→</b><span data-stage="1"><i></i>Assess</span><b>→</b><span data-stage="2"><i></i>Verify</span></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel history-panel" id="historyPanel" hidden aria-label="History">
+      <div class="panel-heading">
+        <div><span class="eyebrow">TIME-SERIES HISTORY · TIGER DATA</span><h2>The last 24 hours</h2></div>
+        <span class="tiny-tag">TIMESCALEDB</span>
+      </div>
+      <div class="history-body">
+        <div class="history-chart">
+          <svg id="historyChart" viewBox="0 0 600 150" preserveAspectRatio="none" role="img" aria-label="Road users per hour"></svg>
+          <div class="history-axis"><span id="hFrom">−24 h</span><span>road users per hour, this camera · cars, two-wheelers, heavy, pedestrians</span><span>now</span></div>
+        </div>
+        <div class="history-side">
+          <div class="h-stat"><strong id="hIncidents">0</strong><span>incidents in the last 7 days, all cameras</span><small id="hSplit"></small></div>
+          <ol class="h-list" id="hSignals"></ol>
+        </div>
+      </div>
+      <div class="traffic-foot"><span>Hypertables + hourly continuous aggregates in Tiger Data (TimescaleDB)</span><span id="hStatus"></span></div>
+    </section>
+
+    <section class="metrics" aria-label="Key figures">
+      <article><div>Scene visibility</div><strong id="kVis">–</strong><small id="kVisNote">how much of the image is clear</small></article>
+      <article><div>Road users in view</div><strong id="kTracks">–</strong><small id="kTracksNote">tracked right now</small></article>
+      <article><div>Processing</div><strong id="kFps">–<span class="text-unit">FPS</span></strong><small id="fpsNote">frames analysed per second, on device</small></article>
+      <article><div>Accidents</div><strong id="kInc">00</strong><small id="kIncNote">verified by the AI</small></article>
+    </section>
+
+    <footer class="footer">
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/><path d="m8 12 3 3 5-6"/></svg><b id="footNote">Processed on device.</b> Designed for human oversight.</span>
+      <span id="footerRight">VISIONSENTINEL 2.0 · LOCAL</span>
+    </footer>
+  </main>
+
+  <dialog id="mediaDialog">
+    <div class="dialog-top">
+      <span class="eyebrow" id="mediaEyebrow">EVIDENCE</span>
+      <form method="dialog"><button class="close-button" value="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></form>
+    </div>
+    <h2 id="mediaTitle">Incident</h2>
+    <video id="mediaVideo" controls playsinline hidden></video>
+    <img id="mediaImage" alt="" hidden>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
