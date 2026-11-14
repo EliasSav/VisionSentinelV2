@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VisionSentinel Zones</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36' fill='none'%3E%3Cpath d='m18 3 14 8v14l-14 8-14-8V11Z' stroke='%23b0dc87' stroke-width='2.4'/%3E%3Cpath d='m10 13 8 12 8-12M14 13l4 6 4-6' stroke='%23b0dc87' stroke-width='2.6'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-tone="green" class="zones-page">
+  <header class="top">
+    <a class="brand" href="/dashboard" aria-label="VisionSentinel, back to the dashboard">
+      <svg class="emblem" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <path d="m18 3 14 8v14l-14 8-14-8V11Z" stroke="currentColor" stroke-width="1.8"/>
+        <path d="m10 13 8 12 8-12M14 13l4 6 4-6" stroke="currentColor" stroke-width="2"/>
+      </svg>
+      <span>VISION<b>SENTINEL</b><small>TRAFFIC INTELLIGENCE</small></span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="/dashboard"><svg viewBox="0 0 24 24"><path d="M19 12H5m5-5-5 5 5 5"/></svg>Back to the dashboard</a>
+    </nav>
+    <div class="top-tools"><span class="pill green"><i></i>LOCAL PROCESSING</span></div>
+  </header>
+
+  <main>
+    <section class="intro">
+      <div>
+        <p class="eyebrow">CAMERA SETUP · ZONES</p>
+        <h1>Teach it the road.</h1>
+        <p class="intro-sub">Draw where traffic happens and where stopping is normal. Saved for this camera and applied immediately.</p>
+      </div>
+      <div class="location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2Z M9 3v16 M15 5v16"/></svg><span id="camName">Camera</span></div>
+    </section>
+
+    <div class="zones-grid">
+      <section class="panel" aria-label="Camera image">
+        <div class="stage-head"><span><i class="dot green"></i> ZONE EDITOR</span><span id="hint">CLICK TO ADD POINTS · DOUBLE-CLICK TO FINISH</span></div>
+        <div class="viewport zones-view" id="zview">
+          <canvas id="zcanvas" aria-label="Camera image with the zones drawn on top"></canvas>
+          <div class="video-empty" id="zempty">Waiting for a frame from the camera</div>
+        </div>
+        <div class="video-toolbar">
+          <span class="toolbar-status"><i class="dot" id="statusDot"></i><span id="status">Loading…</span></span>
+          <span class="legend">
+            <span><i class="key zk-road"></i>Roadway</span>
+            <span><i class="key zk-give"></i>Give-way line</span>
+            <span><i class="key zk-park"></i>Parking</span>
+            <span><i class="key zk-bus"></i>Bus stop</span>
+            <span><i class="key zk-other"></i>Other stop area</span>
+            <span><i class="key zk-island"></i>No people here</span>
+          </span>
+          <button class="secondary small" type="button" id="refreshImg">Refresh image</button>
+        </div>
+      </section>
+
+      <aside class="panel zones-side" aria-label="Zones">
+        <div class="panel-heading"><div><span class="eyebrow">DRAW</span><h2>What are you marking?</h2></div></div>
+        <div class="case-body">
+          <div class="tools" role="radiogroup" aria-label="Zone type">
+            <label><input type="radio" name="tool" value="roi" checked><span><b>Roadway</b><small>Where traffic happens. Pavements and gardens stay outside.</small></span></label>
+            <label><input type="radio" name="tool" value="give_way"><span><b>Give-way line</b><small>Cars stop here before entering.</small></span></label>
+            <label><input type="radio" name="tool" value="parking"><span><b>Parking</b><small>Cars park or pull over here.</small></span></label>
+            <label><input type="radio" name="tool" value="bus_stop"><span><b>Bus stop</b><small>Buses stop here.</small></span></label>
+            <label><input type="radio" name="tool" value="other"><span><b>Other stop area</b><small>Any place where stopping is normal.</small></span></label>
+            <label><input type="radio" name="tool" value="island"><span><b>No people here</b><small>A traffic island, signs or bushes the camera mistakes for people. Vehicles here still count.</small></span></label>
+          </div>
+          <div class="zone-keys">
+            <span><kbd>Click</kbd> add a point</span>
+            <span><kbd>Double-click</kbd> or <kbd>Enter</kbd> finish</span>
+            <span><kbd>Backspace</kbd> undo point</span>
+            <span><kbd>Esc</kbd> cancel</span>
+            <span>Drag a corner to move it</span>
+            <span>Click a zone, then <kbd>Delete</kbd></span>
+          </div>
+          <h3 class="zone-list-title">Zones <span class="tiny-tag" id="zoneCount">0</span></h3>
+          <ol class="zone-list" id="zoneList"></ol>
+          <div class="report-actions">
+            <div class="row"><button class="primary" type="button" id="saveBtn">Save and apply</button></div>
+            <div class="row"><button class="secondary" type="button" id="revertBtn">Undo changes</button>
+              <button class="secondary danger" type="button" id="clearBtn">Clear all</button></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="footer">
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/><path d="m8 12 3 3 5-6"/></svg>Stops inside a stop zone are normal; people outside the roadway or on an island are ignored.</span>
+      <span>VISIONSENTINEL 2.0 · ZONES</span>
+    </footer>
+  </main>
+  <script src="/static/zones.js"></script>
+</body>
+</html>

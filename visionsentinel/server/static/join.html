@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VisionSentinel · Volunteer sign-up</title>
+<style>
+  /* Full screen for a projector: the team's dark template, the code itself on a white tile (phones read dark-on-light
+     codes best), readable from the back of the room. */
+  :root { --bg: #0d1214; --card: #151d20; --text: #e9f0f3; --muted: #8d9eac; --line: #232c2f; --accent: #b9d89e; --amber: #f0c46e;
+          --sans: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; --mono: Consolas, "SF Mono", Menlo, monospace; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); color-scheme: dark; }
+  main { min-height: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center;
+         gap: clamp(24px, 5vw, 88px); padding: clamp(16px, 4vh, 56px) clamp(16px, 4vw, 64px); max-width: 1800px; margin: 0 auto; }
+  .qr { display: flex; flex-direction: column; align-items: center; gap: 14px; background: var(--card); border: 1px solid var(--line);
+        border-radius: 22px; padding: clamp(14px, 2.4vh, 26px); }
+  .qr img { width: min(66vh, 40vw); height: auto; aspect-ratio: 1; image-rendering: pixelated; display: block;
+            background: #fff; border-radius: 16px; }
+  .url { font: 600 clamp(14px, 1.6vw, 26px)/1.2 var(--mono); word-break: break-all; text-align: center; max-width: min(66vh, 40vw); }
+  .eyebrow { font-size: clamp(12px, 1vw, 16px); font-weight: 700; letter-spacing: .14em; color: var(--muted); margin: 0 0 12px; }
+  h1 { font-size: clamp(28px, min(4vw, 7vh), 76px); line-height: 1.04; letter-spacing: -.02em; margin: 0; font-weight: 700; }
+  .en { color: var(--muted); font-weight: 500; }
+  h1 .en { display: block; font-size: .5em; letter-spacing: 0; margin-top: .35em; }
+  ol { list-style: none; padding: 0; margin: clamp(14px, 3.2vh, 40px) 0; display: grid; gap: clamp(8px, 1.8vh, 20px); }
+  li { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: start; font-size: clamp(16px, min(1.6vw, 2.8vh), 30px); line-height: 1.25; font-weight: 600; }
+  li b { display: grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 10px; background: #1b2528; border: 1px solid #2c3739;
+         color: var(--accent); font: 600 .85em Consolas, monospace; }
+  li .en { display: block; font-size: .72em; margin-top: 2px; }
+  .what { font-size: clamp(14px, min(1.15vw, 2vh), 22px); line-height: 1.45; margin: 0 0 clamp(14px, 2.6vh, 32px); max-width: 46em; }
+  .what .en { display: block; margin-top: 4px; }
+  .count { display: flex; align-items: baseline; gap: 18px; background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+           padding: clamp(12px, 2.2vh, 24px) clamp(16px, 1.6vw, 28px); width: max-content; max-width: 100%; }
+  .count strong { font-size: clamp(48px, min(6vw, 11vh), 120px); line-height: .9; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .count span { font-size: clamp(15px, min(1.4vw, 2.5vh), 26px); font-weight: 600; }
+  .count span .en { display: block; font-weight: 500; font-size: .8em; }
+  .count.up strong { animation: pop .9s ease-out; }
+  @keyframes pop { 30% { transform: scale(1.18); } }
+  @media (prefers-reduced-motion: reduce) { .count.up strong { animation: none; } }
+  .notes { margin: clamp(10px, 1.8vh, 22px) 0 0; font-size: clamp(12px, min(.9vw, 1.6vh), 17px); color: var(--muted); line-height: 1.5; }
+  .badge { display: inline-block; background: #372c11; color: var(--amber); font-weight: 700; letter-spacing: .06em; font-size: .85em;
+           padding: 2px 9px; border-radius: 6px; margin-right: 8px; }
+  .hidden { display: none !important; }
+  @media (max-width: 900px), (orientation: portrait) {
+    main { grid-template-columns: 1fr; justify-items: center; text-align: left; }
+    .qr img { width: min(76vw, 52vh); } .url { max-width: 76vw; }
+  }
+  @media print { main { min-height: auto; } .count { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="qr">
+    <img src="/qr/volunteer.png" alt="QR code of the volunteer sign-up page">
+    <div class="url" id="url"></div>
+  </div>
+  <section>
+    <p class="eyebrow">VISIONSENTINEL · COMMUNITY · CIVICCORE</p>
+    <h1>Scan it and be the first to help.</h1>
+    <ol>
+      <li><b>1</b><span>Scan the code</span></li>
+      <li><b>2</b><span>Tap the map where you usually are</span></li>
+      <li><b>3</b><span>Install ntfy and subscribe to your channel</span></li>
+    </ol>
+    <p class="what">When the AI confirms an accident near you, you get a notification: where it is, what is visible,
+      the way there and what to do until the crews arrive.</p>
+    <div class="count" id="count"><strong id="n">0</strong><span>volunteers signed up</span></div>
+    <p class="notes"><span id="demo" class="hidden"><span class="badge">DEMO</span>Everyone signed up gets the demo alert.<br></span>
+      <span id="wifi" class="hidden">Your phone must be on the same Wi-Fi as this computer.<br></span>
+      No account · approximate location only · unsubscribe any time.</p>
+  </section>
+</main>
+<script>
+"use strict";
+let last = null;
+const privateHost = (u) => { try { const h = new URL(u).hostname; return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|localhost$|127\.)/.test(h); } catch (_) { return false; } };
+async function refresh() {
+  try {
+    const c = await (await fetch("/api/community", { cache: "no-store" })).json();
+    if (c.enabled === false) { document.getElementById("url").textContent = "Community alerts are off in this run"; return; }
+    document.getElementById("url").textContent = (c.volunteer_url || "").replace(/^https?:\/\//, "");
+    document.getElementById("demo").classList.toggle("hidden", !c.demo);
+    document.getElementById("wifi").classList.toggle("hidden", !privateHost(c.volunteer_url));
+    const n = c.volunteers ?? 0, box = document.getElementById("count");
+    document.getElementById("n").textContent = n;
+    if (last !== null && n > last) { box.classList.remove("up"); void box.offsetWidth; box.classList.add("up"); }
+    last = n;
+  } catch (_) { /* the next poll tries again */ }
+}
+refresh(); setInterval(refresh, 3000);
+</script>
+</body>
+</html>
