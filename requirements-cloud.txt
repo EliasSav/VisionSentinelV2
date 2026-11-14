@@ -1,0 +1,2 @@
+# On the cloud server (deploy/vultr/setup.sh installs it): the PostgreSQL driver for the history in Tiger Data
+psycopg[binary]>=3.1

@@ -1,0 +1,73 @@
+# VisionSentinel default configuration.
+# Every value has a default in visionsentinel/config.py; these are the ones worth seeing/changing.
+# Times are in seconds. Speeds in L/s (object lengths per second) - see the README.
+
+detector:
+  backend: auto              # auto: ultralytics (GPU) if PyTorch is installed, otherwise onnx
+  model: models/yolo26s.pt   # on an RTX 4060: yolo26s or yolo26m, imgsz 960-1280
+  onnx_model: models/yolo26n.onnx
+  imgsz: 960
+  conf: 0.20
+  device: auto
+  half: true
+
+tracker:
+  max_lost_s: 1.5             # normal memory for an unseen object
+  max_lost_occluded_s: 6.0    # ... if its area is occluded (bird, drops, covered camera)
+  max_lost_stationary_s: 12.0 # ... if it was standing still (e.g. a wrecked car hidden by a bus)
+
+events:
+  v_moving: 1.2
+  hard_decel: 2.5
+  stop_dwell_s: 2.5
+  confirm_score: 0.70
+
+processing:
+  target_fps: 0               # 0 = every frame; on a CPU use 10-15
+
+# Stage 2: verification with a LOCAL vision-language model (Ollama). No internet, no keys.
+verifier:
+  enabled: true
+  # auto = the best installed Qwen3-VL, preferring the "instruct" variants (fast, answer with JSON).
+  # Or name one: qwen3-vl:4b-instruct, qwen3-vl:8b-instruct (more accurate, slower)
+  model: auto
+  timeout_s: 120
+  keep_alive: 30m             # the model stays loaded on the graphics card between incidents
+  accept_conf: 0.60
+  reject_conf: 0.75
+  can_dismiss: false  # the AI's "no" sends an alert to a human; true = it may dismiss it on its own
+
+# Gemini (Google): used only when GEMINI_API_KEY is in .env. The local AI (Ollama) checks every incident first.
+# "unsure" = Gemini is asked only when the local AI did not confirm it (unsure, "no", or it could not run): few requests.
+# "always" = Gemini checks every confirmed incident, the local "yes" included (both agree -> verified with Gemini's
+# description; Gemini clearly says no -> a human decides). More careful, more requests.
+gemini:
+  when: unsure
+
+dossier:
+  enabled: true
+  pre_s: 10                   # seconds before the impact in the clip
+  post_s: 8                   # seconds after confirmation
+
+# Where the alerts go (offline queue: they are sent when the internet is back). Default: no channel.
+# Examples (uncomment):
+dispatch:
+  channels: []
+#  channels:
+#    - type: ntfy              # phone push, no account: install the ntfy app and subscribe to the topic
+#      topic: visionsentinel-demo-change-this-name
+#    - type: telegram
+#      token: "env:TELEGRAM_BOT_TOKEN"
+#      chat_id: "123456789"
+#    - type: webhook
+#      url: http://192.168.137.1:8000/api/alerts
+#      send: [verified, unverified, needs_review]
+
+# Volunteers near a verified accident are asked to help (the /volunteer page; README "Community alerts").
+community:
+  default_radius_m: 1000
+  # --community-demo shows a test clip at this place (map, distance and directions for the jury's phones).
+  # Put the venue of the presentation here; a camera with lat / lng in its config keeps its own place.
+  demo_place: "Timișoara, city centre"
+  demo_lat: 45.7537
+  demo_lng: 21.2257

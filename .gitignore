@@ -1,0 +1,44 @@
+# Python / environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Editor
+.idea/
+# the project's VS Code settings can be shared; personal ones can't
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Secrets (stream URLs with a token/IP etc.)
+.env
+.env.*
+!.env.example
+
+# Heavy data: NOT in git (the old repo's history had grown to 1.3 GB)
+data/videos/
+data/accident/
+# a downloaded dataset unzipped in the project (the ACCIDENT archive is ~20 GB)
+archive/
+data/recordings/
+runs/
+models/*.pt
+models/*.onnx
+models/*.engine
+*.mp4
+*.avi
+*.mkv
+*.mov
+!data/annotations.yaml
+
+# generated alerts and dossiers (they can contain images of people)
+/outbox/
+/incidents/
+
+# files Claude hands over (patches etc.), saved into the project folder by the desktop app
+Claude outputs/
+
+# volunteers' sign-ups (approximate locations): personal data, never in git
+/community/

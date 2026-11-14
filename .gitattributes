@@ -1,0 +1,4 @@
+# the cloud server runs these on Linux: keep them LF on every computer
+*.sh text eol=lf
+*.service text eol=lf
+deploy/vultr/Caddyfile text eol=lf

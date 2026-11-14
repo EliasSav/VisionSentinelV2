@@ -1,0 +1,4 @@
+# The main backend on an RTX 4060: Ultralytics YOLO26 on CUDA PyTorch.
+# PyTorch with CUDA is installed separately (setup.ps1 does it automatically):
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+ultralytics>=8.4.0

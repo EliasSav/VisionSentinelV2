@@ -1,0 +1,13 @@
+# VisionSentinel - base dependencies (work on any computer, including without a GPU)
+numpy>=1.26
+opencv-python>=4.10
+onnxruntime>=1.19        # the ONNX backend (CPU)
+scipy>=1.11
+pydantic>=2.6
+PyYAML>=6.0
+requests>=2.31
+reportlab>=4.0           # the incident's PDF report
+pytest>=8.0
+
+# GPU (RTX 4060): PyTorch with CUDA is installed separately, then requirements-gpu.txt.
+# Easiest: powershell -ExecutionPolicy Bypass -File .\setup.ps1
