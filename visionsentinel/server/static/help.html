@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VisionSentinel · Help needed</title>
+<link rel="stylesheet" href="/static/community.css">
+</head>
+<body>
+<main>
+  <header>
+    <span class="app-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span>
+    <div class="app-name"><b data-t="appTitle"></b><small>VisionSentinel</small></div>
+    <div class="app-side"><span class="inc-id" id="incId"></span><div class="lang"><button data-lang="ro">RO</button><button data-lang="en">EN</button></div></div>
+  </header>
+
+  <p class="err" id="error"></p>
+  <section id="page" class="hidden">
+    <div class="status-card alert" id="head">
+      <p class="eyebrow"><span class="lead-dot"></span><span data-t="eyebrow"></span> <span class="badge hidden" id="demo" data-t="demo"></span></p>
+      <h1 data-t="title"></h1>
+      <p class="sub" id="place"></p>
+      <p class="meta"><span id="away" class="hidden"></span><span id="time"></span></p>
+    </div>
+
+    <div class="card">
+      <h2 data-t="seen"></h2>
+      <ul class="dots" id="what"></ul>
+      <details id="aiBox"><summary data-t="aiText"></summary><p class="muted" id="ai"></p></details>
+    </div>
+
+    <div class="card" id="mapCard">
+      <h2 data-t="whereTitle"></h2>
+      <div class="map-wrap">
+        <div id="map"></div>
+        <div class="map-legend"><span><i class="acc"></i><span data-t="accident"></span></span><span><i></i><span data-t="me"></span></span></div>
+      </div>
+      <p class="map-note" id="mapNote"></p>
+      <p class="muted" data-t="routeNote"></p>
+    </div>
+
+    <div class="card">
+      <h2 data-t="answer"></h2>
+      <div class="row">
+        <button class="big primary" data-status="going" data-t="going"></button>
+        <button class="big primary" data-status="arrived" data-t="arrived"></button>
+        <button class="big ghost" data-status="declined" data-t="declined"></button>
+      </div>
+      <p class="counts" id="counts"></p>
+    </div>
+
+    <div class="card">
+      <h2 data-t="steps"></h2>
+      <ol class="steps" id="steps"></ol>
+    </div>
+
+    <div class="card">
+      <h2 data-t="say"></h2>
+      <p class="say" id="say"></p>
+      <p class="muted" id="dispatch"></p>
+    </div>
+
+    <p class="muted hidden" id="demoNote" data-t="demoNote"></p>
+
+    <div class="actionbar">
+      <a class="big primary" id="route" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-8-8 18-2-8Z"/></svg><span data-t="route"></span></a>
+      <div class="pair">
+        <a class="big ghost" id="waze" target="_blank" rel="noopener">Waze</a>
+        <a class="big call" href="tel:112"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2"/></svg><span data-t="call"></span></a>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="/static/minimap.js"></script>
+<script>
+"use strict";
+const T = {
+  ro: { appTitle: "Alertă", eyebrow: "Accident confirmat de AI", seen: "Ce se vede",
+        title: "Ajutor necesar", demo: "DEMONSTRAȚIE", aiText: "Descrierea AI (engleză)", whereTitle: "Unde e accidentul",
+        route: "Navighează până acolo", routeNote: "Traseul pornește de unde ești acum: Google Maps sau Waze îți cer locația.",
+        call: "Sună la 112", answer: "Poți ajuta?", going: "Merg acolo", arrived: "Am ajuns", declined: "Nu pot",
+        steps: "Ce să faci", say: "Ce să spui la 112",
+        away: (d, inside) => `<b>${d}</b> de locul tău${inside === false ? " (în afara razei)" : ""}`, today: "azi",
+        accident: "Accidentul", me: "Tu", mapMe: "Punctul albastru e locul tău acum.",
+        mapHint: "Trage harta ca s-o muți, + / − pentru zoom.",
+        demoNote: "Demonstrație: acum primesc alerta toți cei înscriși. În realitate o primesc doar voluntarii în raza cărora se află camera.",
+        counts: (c) => `<span><b>${c.notified}</b> anunțați</span><span><b>${c.going}</b> pe drum</span><span><b>${c.arrived}</b> la fața locului</span>`,
+        thanks: "Mulțumim! Dispecerul vede răspunsul tău.", gone: "Linkul nu mai e valabil (alarma e veche sau serverul a repornit)." },
+  en: { appTitle: "Alert", eyebrow: "Accident verified by the AI", seen: "What is visible",
+        title: "Help needed", demo: "DEMO", aiText: "The AI's description", whereTitle: "Where the accident is",
+        route: "Get directions", routeNote: "Directions start from where you are now: Google Maps or Waze will ask for your location.",
+        call: "Call 112", answer: "Can you help?", going: "On my way", arrived: "On scene", declined: "I can't",
+        steps: "What to do", say: "What to say at 112",
+        away: (d, inside) => `<b>${d}</b> from your place${inside === false ? " (outside your radius)" : ""}`, today: "today",
+        accident: "The accident", me: "You", mapMe: "The blue dot is where you are now.",
+        mapHint: "Drag the map to move it, + / − to zoom.",
+        demoNote: "Demo: everyone signed up gets this alert now. For real, only the volunteers whose radius covers the camera get it.",
+        counts: (c) => `<span><b>${c.notified}</b> notified</span><span><b>${c.going}</b> on the way</span><span><b>${c.arrived}</b> on scene</span>`,
+        thanks: "Thank you! The dispatcher sees your answer.", gone: "This link is no longer valid (an old alert, or the server restarted)." }
+};
+const $ = (id) => document.getElementById(id);
+const token = decodeURIComponent(location.pathname.split("/").filter(Boolean)[1] || "");
+const q = new URLSearchParams(location.search);
+let lang = q.get("lang") === "en" ? "en" : "ro";
+let data = null, mine = null, map = null, pin = null, me = null, here = null, fitted = false;
+function who() {  // the volunteer's id from the push link, else a random id kept on this phone
+  if (q.get("v")) return q.get("v");
+  try { let id = localStorage.getItem("vsWho"); if (!id) { id = Math.random().toString(36).slice(2, 12); localStorage.setItem("vsWho", id); } return id; }
+  catch (_) { return "anon-" + Math.random().toString(36).slice(2, 8); }
+}
+const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function drawMap() {
+  const geo = data && data.lat != null;
+  $("mapCard").classList.toggle("hidden", !geo);
+  if (!geo || !window.MiniMap) return;
+  if (!map) {
+    map = new MiniMap($("map"), { lat: data.lat, lng: data.lng, zoom: 16 });
+    pin = map.add("pin", { cls: "accident", lat: data.lat, lng: data.lng });
+    me = map.add("pin", { cls: "me", lat: null, lng: null });
+    // the phone's own position: only on HTTPS (browsers refuse it on a plain http:// address)
+    if (window.isSecureContext && navigator.geolocation) {
+      navigator.geolocation.watchPosition((p) => { here = { lat: p.coords.latitude, lng: p.coords.longitude }; drawMap(); },
+        () => {}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+    }
+  }
+  pin.set({ label: T[lang].accident });
+  me.set({ ...(here || { lat: null, lng: null }), label: T[lang].me });
+  if (here && !fitted) { map.fit([{ lat: data.lat, lng: data.lng }, here], 48, 17); fitted = true; }
+  $("mapNote").textContent = (here ? T[lang].mapMe + " " : "") + T[lang].mapHint;
+}
+function render() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach((el) => { const v = T[lang][el.dataset.t]; if (typeof v === "string") el.textContent = v; });
+  document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+  if (!data) return;
+  $("page").classList.remove("hidden");
+  $("demo").classList.toggle("hidden", !data.demo);
+  $("demoNote").classList.toggle("hidden", !data.demo);
+  $("place").textContent = data.place;
+  $("away").classList.toggle("hidden", !data.distance_text);
+  $("away").innerHTML = data.distance_text ? T[lang].away(esc(data.distance_text), data.inside_radius) : "";
+  const at = new Date(data.time);
+  $("time").innerHTML = `${data.distance_text ? " · " : ""}<b>${esc(at.toLocaleTimeString(lang === "en" ? "en-GB" : "ro-RO", { hour: "2-digit", minute: "2-digit" }))}</b> ${T[lang].today}`;
+  $("incId").textContent = data.incident_id != null ? `#INC-${String(data.incident_id).padStart(4, "0")}` : "";
+  $("what").innerHTML = String(data.what || "").split(/(?<=[.!?])\s+/).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join("");
+  $("aiBox").classList.toggle("hidden", !data.ai_description);
+  $("ai").textContent = data.ai_description;
+  if (data.route_url) $("route").href = data.route_url;
+  if (data.waze_url) $("waze").href = data.waze_url;
+  $("route").classList.toggle("hidden", !data.route_url);
+  $("waze").classList.toggle("hidden", !data.waze_url);
+  $("dispatch").textContent = data.steps[1] || "";
+  $("steps").innerHTML = data.steps.map((s) => `<li>${esc(s)}</li>`).join("");
+  $("say").textContent = data.call_text;
+  $("counts").innerHTML = T[lang].counts(data.counts);
+  document.querySelectorAll("[data-status]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.status === mine)));
+  drawMap();
+}
+async function load() {
+  try {
+    const v = q.get("v") ? `&v=${encodeURIComponent(q.get("v"))}` : "";
+    const r = await fetch(`/api/help/${encodeURIComponent(token)}?lang=${lang}${v}`, { cache: "no-store" });
+    if (!r.ok) { $("error").textContent = T[lang].gone; return; }
+    data = await r.json(); $("error").textContent = ""; render();
+  } catch (_) { /* offline for a moment: the next refresh tries again */ }
+}
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button"); if (!b) return;
+  if (b.dataset.lang) { lang = b.dataset.lang; render(); load(); return; }
+  if (b.dataset.status) {
+    mine = b.dataset.status; render();
+    try {
+      const r = await fetch(`/api/help/${encodeURIComponent(token)}/respond`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: mine, who: who() }) });
+      const j = await r.json();
+      if (j.counts) { data.counts = j.counts; render(); $("error").className = "ok"; $("error").textContent = T[lang].thanks; }
+    } catch (_) { /* the counts refresh shows whether it arrived */ }
+  }
+});
+render(); load(); setInterval(load, 10000);
+</script>
+</body>
+</html>

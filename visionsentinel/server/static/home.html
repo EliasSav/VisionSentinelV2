@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VisionSentinel</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36' fill='none'%3E%3Cpath d='m18 3 14 8v14l-14 8-14-8V11Z' stroke='%23b0dc87' stroke-width='2.4'/%3E%3Cpath d='m10 13 8 12 8-12M14 13l4 6 4-6' stroke='%23b0dc87' stroke-width='2.6'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    /* The main page, for the presentation: what VisionSentinel does, its live status, the volunteer QR code, and the
+       way into the detection dashboard. Fits one screen (1920x1080 down to 1366x768); scrolls on a phone. */
+    body { min-height: 100vh; display: flex; flex-direction: column; }
+    .home { flex: 1; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: clamp(28px, 4vw, 72px); align-items: center;
+            max-width: 1680px; margin: 0 auto; padding: clamp(16px, 3.4vh, 48px) clamp(20px, 3.4vw, 56px); }
+    .hero .eyebrow { margin-bottom: clamp(10px, 1.8vh, 18px); }
+    .hero h1 { font-size: clamp(34px, min(4.4vw, 7.4vh), 84px); line-height: 1.03; letter-spacing: -.035em; font-weight: 500; max-width: 13em; }
+    .hero h1 em { font-style: normal; color: var(--accent); }
+    .lead { font-size: clamp(15px, min(1.25vw, 2.2vh), 22px); line-height: 1.5; color: var(--muted); max-width: 40em; margin-top: clamp(12px, 2.2vh, 24px); }
+    .status { display: flex; align-items: center; gap: 14px; margin-top: clamp(16px, 3vh, 34px); padding: 16px 18px; border: 1px solid #26402f;
+              border-radius: 14px; background: #14211b; max-width: 44em; }
+    .status:has(.dot.amber) { background: #211a10; border-color: #4a3a1c; }
+    .status:has(.dot.red) { background: #251916; border-color: #5c2f27; }
+    .status:has(.dot:not(.green):not(.amber):not(.red)) { background: var(--panel); border-color: var(--line); }
+    .status .dot { width: 10px; height: 10px; }
+    .status .dot.green { box-shadow: 0 0 0 5px #9cdda71f; } .status .dot.red { box-shadow: 0 0 0 5px #fb8d7926; } .status .dot.amber { box-shadow: 0 0 0 5px #f6c16b22; }
+    .status strong { display: block; font-size: clamp(14px, min(1.05vw, 1.9vh), 18px); font-weight: 600; }
+    .status small { display: block; color: var(--muted); font-size: clamp(11px, min(.8vw, 1.5vh), 14px); margin-top: 2px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: clamp(14px, 2.6vh, 28px); }
+    .cta { display: inline-flex; align-items: center; gap: 12px; background: #b9d89e; color: #13241b; font-weight: 650;
+           font-size: clamp(15px, min(1.15vw, 2vh), 20px); padding: clamp(12px, 1.8vh, 18px) clamp(20px, 2vw, 30px); border-radius: 12px; }
+    .cta:hover { filter: brightness(1.06); }
+    .cta svg { width: 1.1em; height: 1.1em; stroke-width: 2; }
+    button.cta { border: 0; font-family: inherit; cursor: pointer; }
+    .cta.start { background: #f0c46e; color: #2a1e08; }
+    .cta.start svg { fill: currentColor; stroke: none; }
+    .cta[hidden] { display: none; }
+    .start:not([hidden]) ~ #openBtn { background: var(--panel); color: var(--text); border: 1px solid var(--line-strong); }
+    .ghost { display: inline-flex; align-items: center; border: 1px solid var(--line-strong); background: var(--panel); color: var(--text); border-radius: 12px;
+             font-size: clamp(13px, min(1vw, 1.8vh), 17px); padding: clamp(12px, 1.8vh, 18px) clamp(16px, 1.6vw, 24px); }
+    .ghost:hover { border-color: var(--muted); }
+    .steps { list-style: none; padding: 0; margin: clamp(20px, 4vh, 48px) 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+             gap: 10px; }
+    .steps li { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: clamp(12px, 2vh, 22px) clamp(12px, 1.2vw, 20px); }
+    .steps b { display: block; font: 600 clamp(10px, .75vw, 12px)/1 var(--mono); letter-spacing: .12em; color: var(--accent); }
+    .steps strong { display: block; font-size: clamp(15px, min(1.15vw, 2vh), 20px); font-weight: 600; margin: 8px 0 6px; }
+    .steps span { display: block; color: var(--muted); font-size: clamp(12px, min(.86vw, 1.6vh), 15px); line-height: 1.45; }
+
+    .qr-card { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 20px; padding: clamp(16px, 2.4vh, 28px);
+               width: min(56vh, 34vw); display: flex; flex-direction: column; align-items: center; text-align: center; box-shadow: 0 30px 80px #0006; }
+    .qr-card h2 { font-size: clamp(17px, min(1.4vw, 2.5vh), 26px); line-height: 1.2; font-weight: 700; letter-spacing: -.01em; }
+    .qr-card h2 span { display: block; font-size: .66em; font-weight: 500; color: var(--muted); margin-top: 4px; letter-spacing: 0; }
+    .qr-card img { width: 100%; height: auto; aspect-ratio: 1; image-rendering: pixelated; display: block; margin: clamp(6px, 1.3vh, 16px) 0 clamp(6px, 1vh, 12px);
+                   background: #fff; border-radius: 14px; }
+    .qr-url { font: 600 clamp(12px, min(1vw, 1.8vh), 17px)/1.3 var(--mono); word-break: break-all; }
+    .qr-count { display: flex; align-items: baseline; justify-content: center; gap: 12px; width: 100%; margin-top: clamp(8px, 1.6vh, 16px);
+                padding-top: clamp(8px, 1.6vh, 16px); border-top: 1px solid var(--line); }
+    .qr-count strong { font-size: clamp(36px, min(3.6vw, 6.4vh), 64px); line-height: 1; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+    .qr-count span { font-size: clamp(12px, min(.9vw, 1.6vh), 16px); font-weight: 600; text-align: left; }
+    .qr-count span i { display: block; font-style: normal; font-weight: 500; color: var(--muted); }
+    .qr-count.up strong { animation: pop .9s ease-out; }
+    @keyframes pop { 30% { transform: scale(1.2); } }
+    @media (prefers-reduced-motion: reduce) { .qr-count.up strong { animation: none; } }
+    .qr-note { font-size: clamp(11px, min(.78vw, 1.4vh), 13px); color: var(--muted); margin-top: 8px; line-height: 1.4; }
+    .qr-note .badge { display: inline-block; background: #372c11; color: var(--amber); font-weight: 700; font-size: .9em; letter-spacing: .05em; padding: 1px 7px; border-radius: 6px; margin-right: 4px; }
+    .hidden { display: none !important; }
+    .top .nav a.selected { color: var(--accent); }
+
+    @media (max-width: 1100px), (orientation: portrait) {
+      .home { grid-template-columns: 1fr; }
+      .qr-card { width: min(420px, 100%); margin: 0 auto; }
+      .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) { .steps { grid-template-columns: 1fr; } .top-tools .date { display: none; } }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/" aria-label="VisionSentinel, the main page">
+      <svg class="emblem" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <path d="m18 3 14 8v14l-14 8-14-8V11Z" stroke="currentColor" stroke-width="1.8"/>
+        <path d="m10 13 8 12 8-12M14 13l4 6 4-6" stroke="currentColor" stroke-width="2"/>
+      </svg>
+      <span>VISION<b>SENTINEL</b><small>TRAFFIC INTELLIGENCE</small></span>
+    </a>
+    <nav class="nav" aria-label="Pages">
+      <a href="/" class="selected"><svg viewBox="0 0 24 24"><path d="m3 11 9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/></svg>Home</a>
+      <a href="/dashboard"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="2"/><circle cx="12" cy="11.5" r="3"/><path d="M8 21h8"/></svg>Live detection</a>
+    </nav>
+    <div class="top-tools">
+      <span class="link"><i class="dot" id="linkDot"></i><span id="linkText">connecting</span></span>
+      <span class="date" id="clock">--:--:--</span>
+    </div>
+  </header>
+
+  <main class="home">
+    <section class="hero">
+      <p class="eyebrow">UNIHACK TIMIȘOARA · CIVICCORE</p>
+      <h1>Every second counts <em>after a crash.</em></h1>
+      <p class="lead">VisionSentinel watches city traffic cameras, recognises road accidents on its own, has an AI check
+        them, and calls the people nearby who can help first, before the crews arrive.</p>
+
+      <div class="status" id="status">
+        <i class="dot" id="sDot"></i>
+        <div><strong id="sTitle">Waiting for the detection…</strong><small id="sDetail"></small></div>
+      </div>
+
+      <div class="actions">
+        <button class="cta start" type="button" id="startBtn" hidden><svg viewBox="0 0 24 24"><path d="M7 5v14l11-7Z"/></svg> Start the demo</button>
+        <a class="cta" href="/dashboard" id="openBtn">Open live detection <svg viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
+        <a class="ghost" href="/join" target="_blank" rel="noopener">QR code full screen</a>
+      </div>
+
+      <ol class="steps">
+        <li><b>01 · WATCH</b><strong>Every road user</strong><span>Traffic cameras; cars, two-wheelers and pedestrians detected and tracked on the GPU.</span></li>
+        <li><b>02 · DETECT</b><strong>Impact, fall, sudden stop</strong><span>Motion rules spot what an accident looks like and confirm it within seconds.</span></li>
+        <li><b>03 · VERIFY</b><strong>A second look by AI</strong><span>A local vision AI checks the clearest frames; Gemini adds an opinion when it is unsure.</span></li>
+        <li><b>04 · HELP</b><strong>Report and volunteers</strong><span>A report with the clip goes out, and people nearby get the way there and what to do.</span></li>
+      </ol>
+    </section>
+
+    <aside class="qr-card" aria-label="Volunteer sign-up">
+      <h2>Scan to volunteer near you<span>Get a notification when an accident happens close by</span></h2>
+      <img id="qr" src="/qr/volunteer.png" alt="QR code of the volunteer sign-up page">
+      <div class="qr-url" id="qrUrl"></div>
+      <div class="qr-count" id="qrCount"><strong id="qrN">0</strong><span>volunteers<i>signed up</i></span></div>
+      <p class="qr-note"><span id="qrDemo" class="hidden"><span class="badge">DEMO</span>everyone signed up gets the demo alert ·</span>
+        <span id="qrWifi" class="hidden">same Wi-Fi as this computer ·</span> no account, approximate location only</p>
+    </aside>
+  </main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const privateHost = (u) => { try { return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|localhost$|127\.)/.test(new URL(u).hostname); } catch (_) { return false; } };
+let lastCount = null;
+
+async function refreshCommunity() {
+  try {
+    const c = await (await fetch("/api/community", { cache: "no-store" })).json();
+    if (c.enabled === false) {
+      $("qrUrl").textContent = "Community alerts are off in this run"; $("qr").classList.add("hidden"); return;
+    }
+    $("qr").classList.remove("hidden");
+    $("qrUrl").textContent = (c.volunteer_url || "").replace(/^https?:\/\//, "");
+    $("qrDemo").classList.toggle("hidden", !c.demo);
+    $("qrWifi").classList.toggle("hidden", !privateHost(c.volunteer_url));
+    const n = c.volunteers ?? 0;
+    $("qrN").textContent = n;
+    if (lastCount !== null && n > lastCount) { const b = $("qrCount"); b.classList.remove("up"); void b.offsetWidth; b.classList.add("up"); }
+    lastCount = n;
+  } catch (_) { /* next poll */ }
+}
+
+// What the detection is doing right now, in one line (the same rules as the dashboard's banner, simplified).
+async function refreshStatus() {
+  try {
+    const s = await (await fetch("/api/state", { cache: "no-store" })).json();
+    const cam = s.camera || {}, st = s.stats || {}, now = st.ts ?? 0;
+    const live = cam.source === "live";
+    const where = live ? `LIVE · ${cam.name || "Camera"}` : `TEST CLIP · ${cam.clip || cam.name || "video"}`;
+    const recent = (s.incidents || []).filter((i) => i.state === "confirmed" && i.verification !== "rejected" && now - i.impact_ts < 120);
+    const inc = recent[0];
+    let dot = "green", title;
+    $("startBtn").hidden = !cam.waiting;
+    if (cam.waiting) { dot = "amber"; title = "Ready · press Start when the audience has subscribed"; }
+    else if (inc && inc.verification === "verified") { dot = "red"; title = `Accident #${inc.id} verified by the AI`; }
+    else if (inc) { dot = "amber"; title = `Possible accident #${inc.id} · ${inc.verification === "needs_review" ? "the AI is not sure" : "the AI is checking"}`; }
+    else if (s.finished) { dot = ""; title = "The clip has ended · results stay on the dashboard"; }
+    else title = `All clear · ${st.tracks ?? 0} road user${st.tracks === 1 ? "" : "s"} in view`;
+    const ai = [cam.verifier, cam.second_opinion ? "Gemini when unsure" : ""].filter(Boolean).join(" · ");
+    $("sDot").className = "dot " + dot;
+    $("sTitle").textContent = title;
+    $("sDetail").textContent = [where, ai && `AI check: ${ai}`].filter(Boolean).join("  —  ");
+    $("linkDot").className = "dot green"; $("linkText").textContent = "connected";
+  } catch (_) {
+    $("sDot").className = "dot"; $("sTitle").textContent = "The detection is not running";
+    $("sDetail").textContent = "Start it with --web; this page reconnects by itself.";
+    $("linkDot").className = "dot"; $("linkText").textContent = "offline";
+  }
+}
+// Start: the clip begins (and this page opens the detection, so everyone sees it happen).
+$("startBtn").addEventListener("click", async () => {
+  const b = $("startBtn"); b.disabled = true;
+  let key = "";
+  try { key = sessionStorage.getItem("vsOperator") || ""; } catch (_) { /* private mode */ }
+  const send = () => fetch("/api/start", { method: "POST", headers: { "Content-Type": "application/json", "X-Operator-Password": key }, body: "{}" });
+  try {
+    let r = await send();
+    if (r.status === 401) {
+      const pw = window.prompt("Operator password:");
+      if (pw) { key = pw; try { sessionStorage.setItem("vsOperator", pw); } catch (_) { /* this page only */ } r = await send(); }
+    }
+    if (r.ok) { location.href = "/dashboard"; return; }
+  } catch (_) { /* below */ }
+  b.disabled = false;
+});
+function tick() { $("clock").textContent = new Date().toLocaleTimeString("en-GB"); }
+refreshCommunity(); refreshStatus(); tick();
+setInterval(refreshCommunity, 3000); setInterval(refreshStatus, 4000); setInterval(tick, 1000);
+</script>
+</body>
+</html>
