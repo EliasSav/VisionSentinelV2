@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vision Sentinel · Report Collection</title>
+  <link rel="stylesheet" href="report.css">
+  <style>
+    .gallery-intro { max-width: 650px; margin: 34px 0 26px; }
+    .gallery-intro h1 { font-size: clamp(34px, 6vw, 62px); line-height: 1.05; letter-spacing: -.055em; font-weight: 500; }
+    .gallery-intro p:last-child { color: var(--muted); margin-top: 16px; }
+    .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .card { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+    .card:hover { border-color: var(--accent); }
+    .art { display: grid; gap: 9px; min-height: 195px; align-content: center; background: #0b1419; padding: 21px; }
+    .art img { width: 100%; aspect-ratio: 16/7; object-fit: cover; border: 1px solid var(--line); border-radius: 4px; }
+    .art span { color: #b0dc87; font: 9px Consolas, monospace; letter-spacing: 1.5px; }
+    .art.light { background: #e7ece4; color: #283d32; }
+    .art.light span { color: #356549; }
+    .art.light i { height: 10px; background: #fff; border: 1px solid #ccd8cc; }
+    .art.light strong { font: 20px Georgia, serif; }
+    .art.strip { background: #161919; }
+    .thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+    .thumbs img { aspect-ratio: 4/3; }
+    .card-body { padding: 21px; }
+    .card-body h2 { margin-bottom: 9px; }
+    .card-body p { color: var(--muted); font-size: 13px; min-height: 62px; }
+    .card-body b { display: block; margin-top: 13px; color: var(--accent); font-size: 12px; }
+    @media (max-width: 740px) { .cards { grid-template-columns: 1fr; } .card-body p { min-height: 0; } }
+  </style>
+</head>
+<body>
+<main>
+  <header class="masthead">
+    <div class="brand"><img class="emblem" src="../assets/vision-sentinel-emblem.svg" alt=""><span>VISION SENTINEL<small>TRAFFIC INTELLIGENCE</small></span></div>
+    <a class="document-label" href="../index.html">← Dashboard collection</a>
+  </header>
+  <div class="gallery-intro">
+    <p class="eyebrow">DESIGN COLLECTION / INCIDENT REPORTS</p>
+    <h1>Three ways to review an incident</h1>
+    <p>Compare the same sample case in each layout. Switch the verification state, enlarge the evidence frames, or print an A4 copy.</p>
+  </div>
+  <p style="margin:25px 0;padding:18px;border:1px solid #a96c40;border-radius:7px;background:#30231d"><a href="orange-collection.html" style="color:#ffc089;font-size:15px">Nou · Trei variante portocalii — Ember, Paper și Signal ↗</a></p><a href="vivid-collection.html" style="display:block;margin:24px 0;padding:24px;background:#ff6b00;color:#17110d;font-size:21px;font-weight:800">NOU / Variante vibrante — Voltage, Flare, Pulse ↗</a><a href="safety-collection.html" style="display:block;margin:24px 0;padding:20px;background:#233749;border:1px solid #678095;border-radius:5px;color:#e2ebf4;font-size:18px;font-weight:600">Operations &amp; Formal · Paletă pentru monitorizarea traficului ↗</a><div class="cards">
+    <a class="card" href="01-command.html">
+      <div class="art" aria-hidden="true"><span>COMMAND / CASE FILE</span><img src="../assets/scene-before.jpg" alt=""><strong>Needs human review</strong></div>
+      <div class="card-body"><h2>Command Report</h2><p>The dark dashboard palette carries over into a case file with assessment, evidence, and a separate attributes column.</p><b>Open Command ↗</b></div>
+    </a>
+    <a class="card" href="02-dispatch.html">
+      <div class="art light" aria-hidden="true"><span>DISPATCH / INCIDENT BRIEF</span><strong>Road incident report</strong><i></i><i></i><i></i></div>
+      <div class="card-body"><h2>Dispatch Brief</h2><p>A light document layout for reading or printing, with the assessment up front and signals beside the incident details.</p><b>Open Dispatch ↗</b></div>
+    </a>
+    <a class="card" href="03-evidence.html">
+      <div class="art strip" aria-hidden="true"><span>EVIDENCE / FRAME SEQUENCE</span><div class="thumbs"><img src="../assets/scene-before.jpg" alt=""><img src="../assets/scene-impact.jpg" alt=""><img src="../assets/scene-after.jpg" alt=""></div><strong>Before · Around impact · After</strong></div>
+      <div class="card-body"><h2>Evidence Review</h2><p>Large frames lead the report, with the timeline and assessment below for closer inspection.</p><b>Open Evidence ↗</b></div>
+    </a>
+  </div>
+  <footer><span>VISION SENTINEL / REPORT DESIGN STUDIES</span><span>SAMPLE DATA · OFFLINE PREVIEWS</span></footer>
+</main>
+</body>
+</html>
+
+
+

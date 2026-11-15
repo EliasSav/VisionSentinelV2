@@ -71,3 +71,9 @@ community:
   demo_place: "Timișoara, city centre"
   demo_lat: 45.7537
   demo_lng: 21.2257
+  # Safety: fire / smoke / fuel leak / overturned / tanker -> nobody is called (a "keep away" notice instead);
+  # serious injuries, moving traffic or a danger the AI cannot rule out -> only volunteers with first-aid training
+  hazard_unsure: trained      # help / trained / hold
+  hold_notice: true
+  max_going: 3                # after 3 "on my way", the others are told they need not come
+  recheck_s: [30, 90]         # look again after the alert; a new danger sends a STOP

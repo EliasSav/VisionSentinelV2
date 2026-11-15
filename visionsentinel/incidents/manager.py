@@ -10,6 +10,9 @@
 
 Video processing never waits for any of this. Results return to the main loop as events through `poll()`:
 "incident.reported" (the dossier exists), then "incident.verified" (the AI's verdict is in it).
+6. when volunteers were called (run.py sets `recheck_s`), look at the scene again that many seconds after the verdict
+   with the newest frames: "incident.rechecked" carries what the AI sees now (a car that caught fire meanwhile ->
+   community/alerts.py sends a STOP).
 """
 from __future__ import annotations
 
@@ -31,7 +34,7 @@ from .keyframes import primary_tracks, select_keyframes
 
 RESULT_KEYS = ("accident", "confidence", "incident_type", "incident_type_text", "severity", "severity_text",
                "indicators", "indicators_text", "vehicles_involved", "people_on_road", "injured_person_visible",
-               "fire_or_smoke", "lanes_blocked")
+               "fire_or_smoke", "lanes_blocked", "hazards")
 
 
 class IncidentManager:
@@ -58,6 +61,9 @@ class IncidentManager:
         self.alerted: set[int] = set()  # incidents whose alert is already in the send queue
         self.last_ts = 0.0
         self._lock = threading.Lock()
+        self.recheck_s: list[float] = []  # set by run.py when volunteers can be called (community.recheck_s)
+        self.rechecks: dict[int, list[float]] = {}  # incident id -> media times of the next looks
+        self.look_futures: list[Future] = []
 
     # ------------------------------------------------------------------ main loop
     def on_events(self, events: list[dict], ts: float) -> None:
@@ -72,6 +78,13 @@ class IncidentManager:
         for iid, due in list(self.jobs.items()):
             if ts >= due:
                 self._launch(iid, ts)
+        with self._lock:
+            due_looks = [iid for iid, times in self.rechecks.items() if times and ts >= times[0]]
+            for iid in due_looks:
+                self.rechecks[iid].pop(0)
+        for iid in due_looks:
+            if self.verifier is not None:
+                self.look_futures.append(self.ai_pool.submit(self._recheck, iid, ts))
         self._alert_overdue(time.time())
 
     def poll(self) -> list[dict]:
@@ -83,7 +96,8 @@ class IncidentManager:
                 return out
 
     def busy(self) -> bool:
-        return bool(self.jobs) or any(not f.done() for f in [*self.futures, *self.ai_futures.values()])
+        return bool(self.jobs) or any(not f.done() for f in [*self.futures, *self.ai_futures.values(),
+                                                                *self.look_futures])
 
     def finish(self, ts: float, timeout_s: float = 180.0, wait_ai: bool = True) -> list[dict]:
         """At the end of the source: write the remaining dossiers right away, then give the AI up to `timeout_s`.
@@ -109,6 +123,9 @@ class IncidentManager:
         for iid, f in list(self.ai_futures.items()):
             if not f.done() and f.cancel():  # its turn never came: the dossier says so
                 self._skipped(iid, ts, f"the AI check did not start before the end of the video ({timeout_s:.0f} s)")
+        for f in self.look_futures:  # second looks that never started: the video has ended, nothing new to see
+            f.cancel()
+        self.rechecks.clear()
         self._alert_overdue(float("inf"))  # whatever is still waiting for the AI is sent now
         self.pool.shutdown(wait=False)
         self.ai_pool.shutdown(wait=False)
@@ -171,9 +188,32 @@ class IncidentManager:
             else:
                 queued = self._alert(iid)
             self.results.put(self._verified_event(iid, ver, folder, ts, queued, t0, early=early))
+            if ver.status == "verified" and self.recheck_s:
+                with self._lock:
+                    self.rechecks[iid] = sorted(self.last_ts + float(s) for s in self.recheck_s)
         except Exception as e:  # noqa: BLE001
             self.results.put({"type": "incident.error", "ts": ts, "incident_id": iid,
                               "error": f"{type(e).__name__}: {e}"[:300]})
+
+    def _recheck(self, iid: int, ts: float) -> None:
+        """A second look at the scene with the newest frames: only what is visible NOW matters (fire, smoke...)."""
+        inc = next((i for i in self.engine.incidents if i.id == iid), None)
+        frames = self.buffer.window(ts - 4.5, ts)
+        if inc is None or not frames:
+            return
+        snap = {**inc.to_dict(), "impact_ts": ts - 2.0, "recheck": True}  # the "impact" frame = 2 s ago
+        try:
+            kfs = select_keyframes(frames, snap["impact_ts"], None, primary_tracks(snap), tuple(snap["location"]),
+                                   self.buffer.size)
+            ver = self.verifier.verify(kfs, snap)
+        except Exception as e:  # noqa: BLE001 - a failed second look changes nothing
+            self.results.put({"type": "incident.error", "ts": ts, "incident_id": iid,
+                              "error": f"second look: {type(e).__name__}: {e}"[:300]})
+            return
+        if ver.status == "unverified" or not ver.result:
+            return  # the AI did not answer: nothing new to act on
+        self.results.put({"type": "incident.rechecked", "ts": ts, "incident_id": iid, "status": ver.status,
+                          "model": ver.model, "result": {k: ver.result.get(k) for k in RESULT_KEYS}})
 
     def _skipped(self, iid: int, ts: float, why: str) -> None:
         folder = self.folders.get(iid)

@@ -65,6 +65,10 @@ def main(argv: Optional[list[str]] = None) -> int:
                     help="a test clip alerts EVERY registered volunteer (marked DEMO), e.g. the jury; without it, only "
                          "live cameras alert the volunteers near them")
     ap.add_argument("--no-community", action="store_true", help="never alert volunteers in this run")
+    # one site, two analyses (14 Nov): the demo (the laptop, /) and the Giroc camera (the server, /live/); each page links
+    # to the other. Default: VS_LIVE_URL / VS_DEMO_URL from the environment; "" = no link
+    ap.add_argument("--live-url", help="where the live camera's page is (a link on the main page and the dashboard)")
+    ap.add_argument("--demo-url", help="where the demo's dashboard is (a link from the live camera's page)")
     ap.add_argument("--wait-start", action="store_true",
                     help="with --web and a clip: open the dashboard, then wait for Start (main page / dashboard, or "
                          "Enter here) before playing; on by default with --community-demo, so the audience can scan "
@@ -312,6 +316,10 @@ def main(argv: Optional[list[str]] = None) -> int:
                        "dossiers": manager is not None, "zones": current_zones,
                        "host": args.host_label, "operator_locked": bool(operator_password),
                        "history": store is not None,
+                       "links": {k: v for k, v in (("live", args.live_url if args.live_url is not None
+                                                     else env_value("VS_LIVE_URL")),
+                                                    ("demo", args.demo_url if args.demo_url is not None
+                                                     else env_value("VS_DEMO_URL"))) if v},
                        "normal": {"mode": "learning" if args.learn else "using" if pipe.events.normal else "off",
                                   **(normal.summary() if normal is not None else {})}}, **light)
         if store is not None:
@@ -342,6 +350,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 2
         if settings.community.enabled and not args.no_community and not args.learn:
             community = _start_community(settings, hub, server, store, source.live, args)
+            if manager is not None and community.active:  # people may be called: look at the scene again later
+                manager.recheck_s = list(settings.community.recheck_s)
 
     ev_file = open(out / "events.jsonl", "w", encoding="utf-8")
 
@@ -369,6 +379,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     wall0 = time.perf_counter()
     fps_ema = 0.0
     last = time.perf_counter()
+    stream_watch = None
+    if hub is not None and source.live:
+        stream_watch = threading.Thread(target=_watch_stream, args=(source, hub, args.quiet), daemon=True)
+        stream_watch.start()
     try:
         if hub is not None and not source.live and (args.wait_start or args.community_demo):
             _wait_for_start(hub)
@@ -608,9 +622,40 @@ def _start_community(settings, hub, server, store, live: bool, args):
         when = ("the volunteers within their radius of this camera" if live and cam.lat is not None
                 else "EVERY registered volunteer (demo)" if c.demo
                 else "nobody: a test clip has no real place (add --community-demo to alert everyone, e.g. the jury)")
+        if getattr(reg, "dropped", 0):
+            print(f"[VisionSentinel] community alerts: removed {reg.dropped} sign-up(s) made before the sign-up terms "
+                  "(they could not be called anyway)")
         print(f"[VisionSentinel] community alerts: {reg.count()} volunteers · sign-up page {public_url}/volunteer · "
               f"a sure accident alerts {when}")
     return c
+
+
+def _stream_reason(err: str) -> str:
+    if "no public stream" in err:
+        return "the camera's page offers no public stream right now"
+    if "StreamNotFound" in err:
+        return "no stream found on the camera's page"
+    if "Cannot open" in err:
+        return "the stream does not open"
+    return "the stream stopped" + (f" ({err.split(':', 1)[0]})" if err else "")
+
+
+def _watch_stream(source, hub, quiet: bool) -> None:
+    """A live camera that stops delivering leaves the frame loop waiting, so the page would show the last picture as
+    if all were well (14 Nov: the Giroc page on the server, frozen for hours). This thread tells the dashboard; the
+    loop's own `stream.reconnected` clears it."""
+    told = False
+    while source._running or source.down_since is not None:
+        stalled = source.stalled_for()
+        if stalled > 8 and not told:
+            told = True
+            reason = _stream_reason(source.last_error)
+            hub.publish_event({"type": "stream.down", "ts": (hub.stats or {}).get("ts", 0.0), "reason": reason})
+            if not quiet:
+                print(f"  [stream] no frames for {stalled:.0f} s: {reason}; trying again by itself", flush=True)
+        elif stalled == 0:
+            told = False
+        time.sleep(2.0)
 
 
 def _wait_for_start(hub) -> None:
@@ -644,8 +689,24 @@ def _print_event(e: dict) -> None:
               + (" (the AI check runs next)" if e["status"] == "pending" else "") + f"\n           dossier: {e['folder']}")
     elif t == "community.alerted":
         c = e["counts"]
-        print(f"  [{e['ts']:6.2f}s] HELP incident #{e['incident_id']}: {c['notified']} volunteer(s) asked to help"
-              + (" (demo)" if e.get("demo") else "") + (f", {e['first_aid']} with first-aid training" if e.get("first_aid") else ""))
+        why = (e.get("safety") or {}).get("reasons_text") or ""
+        if e.get("level") == "hold":
+            print(f"  [{e['ts']:6.2f}s] HELP incident #{e['incident_id']}: nobody called to the scene ({why}); "
+                  f"{c['notified']} volunteer(s) told to keep away" + (" (demo)" if e.get("demo") else ""))
+        else:
+            only = " (first-aid certificate holders only: " + why + ")" if e.get("level") == "trained" else ""
+            print(f"  [{e['ts']:6.2f}s] HELP incident #{e['incident_id']}: {c['notified']} volunteer(s) asked to help"
+                  + only + (" (demo)" if e.get("demo") else "")
+                  + (f", {e['first_aid']} with first-aid training" if e.get("first_aid") else ""))
+    elif t == "community.stopped":
+        print(f"  [{e['ts']:6.2f}s] HELP incident #{e['incident_id']}: STOP sent to everyone called - {e['reasons_text']}")
+    elif t == "community.enough":
+        print(f"  [{e['ts']:6.2f}s] HELP incident #{e['incident_id']}: enough people on the way; {e['told']} told not to come")
+    elif t == "incident.rechecked":
+        hz = (e.get("result") or {}).get("hazards") or {}
+        seen = [k for k, v in hz.items() if v == "yes"]
+        print(f"  [{e['ts']:6.2f}s] AI  incident #{e['incident_id']}: second look - "
+              + (f"now visible: {', '.join(seen)}" if seen else "no new danger"))
     elif t == "community.response":
         c = e["counts"]
         print(f"  [{e['ts']:6.2f}s] HELP incident #{e['incident_id']}: a volunteer answered '{e['status']}' "

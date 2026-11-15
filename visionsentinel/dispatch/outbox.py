@@ -199,7 +199,8 @@ def build_message(record: dict, folder: Path) -> dict:
         lines = ["Confirmed by the camera analysis. The AI check is still running; this alert did not wait for it."]
     if vr.get("description"):
         lines.append(vr["description"])
-    if ver.get("decided_by") == "gemini" and ver.get("status") == "verified":
+    alone = [o.get("by") for o in ver.get("opinions") or []] == ["gemini"]  # no local model (a CPU server)
+    if ver.get("decided_by") == "gemini" and ver.get("status") == "verified" and not alone:
         lines.append("Second opinion: the local AI was not sure; Gemini confirmed the accident.")
     elif ver.get("decided_by") == "both" and ver.get("status") == "verified":
         lines.append("Confirmed by two AIs: the local model and Gemini.")

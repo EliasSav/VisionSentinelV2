@@ -28,11 +28,13 @@ import requests
 
 from ..config import GeminiConfig, VerifierConfig, resolve_source
 from ..incidents.keyframes import Keyframe, annotate_region
-from .vlm import (SCHEMA, SYSTEM, Verification, _encode, build_prompt, decide, limit_keyframes, normalize,
-                  parse_json)
+from .vlm import (HAZARDS, INDICATOR_TEXT, INDICATORS, PROMPT_VERSION, SCHEMA, SYSTEM, Verification, _encode,
+                  build_prompt, decide, limit_keyframes, normalize, parse_json)
 
 OPINION_KEYS = ("accident", "confidence", "description", "evidence", "incident_type", "incident_type_text",
-                "severity", "severity_text", "indicators_text")
+                "severity", "severity_text", "indicators_text", "hazards")
+# the dangers that change who is called (community/safety.py): a "yes" from the local model is checked by Gemini
+CHECKED_HAZARDS = ("fire", "smoke", "fuel_leak", "vehicle_overturned", "tanker_or_hazmat")
 
 
 def opinion(v: Verification, by: str, cached: bool = False) -> dict:
@@ -52,6 +54,7 @@ class GeminiVerifier:
         self.clip = ""  # the test clip being played (run.py sets it; empty for a live camera = never cached)
         self.scene = ""
         self.model: Optional[str] = None  # the last model that answered
+        self.alone = False  # True when there is no local model (run.py with --no-vlm): Gemini alone decides
         self._mods: dict[str, list[str]] = {}  # per model: request simplifications a 400 asked for
         self._resting: dict[str, float] = {}  # model -> until when it is skipped (quota used up, slow, busy)
 
@@ -68,6 +71,8 @@ class GeminiVerifier:
         return cls(cfg, judge, key, cache_dir) if key else None
 
     def describe(self) -> str:
+        if self.alone:
+            return f"{self.cfg.models[0]} (Google), the only AI check (no local model here)"
         return f"{self.cfg.models[0]} (Google), second opinion " + (
             "on every incident" if self.cfg.when == "always" else "when the local AI is not sure")
 
@@ -186,7 +191,8 @@ class GeminiVerifier:
             return None
         clip = self.clip
         moment = round(float(incident.get("impact_ts", 0.0)) * 2) / 2  # the same accident, give or take 0.5 s
-        return hashlib.sha256(f"{clip}|{moment:.1f}|{','.join(self.cfg.models)}".encode()).hexdigest()[:24]
+        key = f"{clip}|{moment:.1f}|{','.join(self.cfg.models)}|{PROMPT_VERSION}"  # a new prompt: ask again
+        return hashlib.sha256(key.encode()).hexdigest()[:24]
 
     def _cache_get(self, key: Optional[str]) -> Optional[Verification]:
         if key is None:
@@ -242,7 +248,8 @@ def combine(local: Verification, second: Verification, judge: VerifierConfig) ->
 
 class SecondOpinionVerifier:
     """The local model first; Gemini when it is not sure, or on every incident with `gemini.when: always`
-    (then Gemini also checks the local model's "yes": see check_local_yes)."""
+    (then Gemini also checks the local model's "yes": see check_local_yes). Without a local model (a server with no
+    graphics card, run.py --no-vlm) Gemini alone checks every incident."""
 
     def __init__(self, local, gemini: GeminiVerifier, judge: VerifierConfig):
         self.local = local  # OllamaVerifier, or None when the local AI is switched off
@@ -250,17 +257,70 @@ class SecondOpinionVerifier:
         self.judge = judge
 
     def verify(self, keyframes: list[Keyframe], incident: dict) -> Verification:
-        if self.local is not None:
-            first = self.local.verify(keyframes, incident)
-        else:
-            first = Verification(status="unverified", error="the local AI is switched off")
+        if self.local is None:  # no local model (a CPU server): Gemini is the only AI check, its verdict stands
+            only = self.gemini.verify(keyframes, incident)
+            only.opinions = [opinion(only, "gemini", bool((only.result or {}).get("cached")))]
+            only.decided_by = "gemini"
+            return only
+        first = self.local.verify(keyframes, incident)
         if first.status == "verified" and self.gemini.cfg.when != "always":
-            return first
+            if not reported_hazards(first.result):
+                return first
+            # a danger decides who is called, and the small model sometimes sees one that is not there: Gemini looks
+            return check_hazards(first, self.gemini.verify(keyframes, incident))
         second = self.gemini.verify(keyframes, incident)
         final = combine(first, second, self.judge)
         if first.status == "verified":  # "always" mode: Gemini checks the local yes too
             final = check_local_yes(first, second, final, self.judge)
+            if final.status == "verified" and final.result is not None:
+                final.result = merged_hazards(first.result, second, final.result)
         return final
+
+
+def reported_hazards(result: Optional[dict]) -> list[str]:
+    hz = (result or {}).get("hazards")
+    return [k for k in CHECKED_HAZARDS if isinstance(hz, dict) and hz.get(k) == "yes"]
+
+
+def merged_hazards(local: Optional[dict], second: Verification, base: dict) -> dict:
+    """`base` (the result that stands) with the dangers as both AIs see them: the same answer -> that answer, a
+    different one -> "unsure". Gemini unavailable, or an answer without hazards: the local answer stands."""
+    hz1 = (local or {}).get("hazards")
+    hz2 = (second.result or {}).get("hazards") if second.status != "unverified" else None
+    if not isinstance(hz1, dict):
+        return base
+    if not isinstance(hz2, dict):  # nothing to check against: the local answer about the dangers stands
+        return {**base, "hazards": dict(hz1)}
+    merged = {k: hz1.get(k, "unsure") if hz1.get(k, "unsure") == hz2.get(k, "unsure") else "unsure" for k in HAZARDS}
+    out = {**base, "hazards": merged, "hazards_checked_by": "both AIs"}
+    seen = merged.get("fire") == "yes" or merged.get("smoke") == "yes"
+    if not seen:  # the smoke / fire flags follow the checked answer (community texts and safety.py read them)
+        out["fire_or_smoke"] = False
+        if isinstance(out.get("indicators"), dict) and out["indicators"].get("smoke_or_fire"):
+            out["indicators"] = {**out["indicators"], "smoke_or_fire": False}
+            out["indicators_text"] = [INDICATOR_TEXT[k] for k in INDICATORS if out["indicators"].get(k)]
+    return out
+
+
+def check_hazards(first: Verification, second: Verification) -> Verification:
+    """`gemini.when: unsure`, the local model said yes AND reported a danger (fire, smoke, a leak, an overturned
+    vehicle, a tanker). Who is called depends on it (community/safety.py) and on 14 Nov the small model said
+    "overturned" for a fallen bicycle and for a car that was not overturned, and "smoke" for the dust of an impact,
+    so Gemini looks too. The verdict stays verified; the dangers are merged (merged_hazards); when Gemini also says
+    yes, its (more careful) description is used, like check_local_yes."""
+    cached = bool((second.result or {}).get("cached"))
+    ops = [opinion(first, "local"), opinion(second, "gemini", cached)]
+    attempts = list(first.attempts) + [f"gemini (dangers check): {a}" for a in second.attempts]
+    both = second.status == "verified"
+    base = second.result if both else first.result
+    err = first.error
+    if second.status == "unverified":
+        err = "; ".join(x for x in (err, f"Gemini unavailable, the dangers were not double-checked: "
+                                         f"{second.error[:140]}") if x)
+    return Verification(status="verified", model=second.model if both else first.model,
+                        latency_s=first.latency_s + second.latency_s,
+                        result=merged_hazards(first.result, second, dict(base or {})), error=err,
+                        images=first.images, attempts=attempts, opinions=ops, decided_by="both" if both else "")
 
 
 def check_local_yes(first: Verification, second: Verification, final: Verification,

@@ -194,6 +194,18 @@ class CommunityConfig(BaseModel):
     demo_place: str = "Timișoara, city centre"
     demo_lat: float = 45.7537
     demo_lng: float = 21.2257
+    # Safety (community/safety.py): a danger the AI could not rule out (smoke "unsure"...) calls only the volunteers
+    # with first-aid training ("trained"); "hold" calls nobody, "help" ignores the doubt
+    hazard_unsure: str = "trained"
+    # when nobody is called because of a danger (fire, smoke...), the volunteers in range get "keep away" instead
+    hold_notice: bool = True
+    # this many "on my way" answers are enough: the others are told they need not come (no crowd at the scene)
+    max_going: int = 3
+    # after people were called, look at the scene again this many seconds later (media time): a car that catches
+    # fire afterwards sends a STOP to everyone called. Empty = never
+    recheck_s: list[float] = Field(default_factory=lambda: [30.0, 90.0])
+    # the sign-up terms a volunteer accepted (shown on /volunteer); people who did not accept them are never called
+    terms_version: str = "2026-11-14"
 
 
 class TimeSeriesConfig(BaseModel):

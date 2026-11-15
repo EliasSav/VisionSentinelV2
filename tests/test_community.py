@@ -18,6 +18,7 @@ from visionsentinel.storage.timescale import TimescaleStore
 from visionsentinel.config import TimeSeriesConfig
 
 CAM = (45.7003, 21.2336)  # Giroc, Semenic x Trandafirilor
+TERMS = "2026-11-14"  # the sign-up terms (18+, own responsibility) every volunteer here accepted
 FALL = {"incident_type": "two_wheeler_fall", "injured_person_visible": True, "people_on_road": False,
         "fire_or_smoke": False, "lanes_blocked": True}
 
@@ -47,15 +48,15 @@ def verified(iid=1, status="verified", result=FALL):
 
 def test_registry_rounds_snaps_filters_and_persists(tmp_path):
     reg = VolunteerRegistry(tmp_path / "v.json", [500, 1000, 2000], 1000)
-    near = reg.register(*offset(*CAM, north_m=300), radius_m=1000, first_aid=True)
-    far = reg.register(*offset(*CAM, east_m=1500), radius_m=900)  # snapped to the nearest offered radius: 1000
-    wide = reg.register(*offset(*CAM, east_m=1500), radius_m=2000, lang="en")
+    near = reg.register(terms=TERMS, *offset(*CAM, north_m=300), radius_m=1000, first_aid=True)
+    far = reg.register(terms=TERMS, *offset(*CAM, east_m=1500), radius_m=900)  # snapped to the nearest offered radius: 1000
+    wide = reg.register(terms=TERMS, *offset(*CAM, east_m=1500), radius_m=2000, lang="en")
     assert far["radius_m"] == 1000 and len(str(near["lat"]).split(".")[1]) <= 3  # ~100 m, not the exact spot
     got = reg.near(*CAM)
     assert [v["id"] for v, _ in got] == [near["id"], wide["id"]]  # nearest first, the 1 km one at 1.5 km left out
     assert 200 < got[0][1] < 400
     with pytest.raises(ValueError):
-        reg.register(0, 0)
+        reg.register(0, 0, terms=TERMS)
     assert VolunteerRegistry(tmp_path / "v.json", [1000], 1000).count() == 3  # kept on disk
     assert reg.remove(wide["token"]) and not reg.remove("nope") and reg.count() == 2
     assert 1450 < distance_m(*CAM, *offset(*CAM, east_m=1500)) < 1550
@@ -63,9 +64,9 @@ def test_registry_rounds_snaps_filters_and_persists(tmp_path):
 
 def test_a_verified_accident_alerts_the_volunteers_in_range(tmp_path):
     a, reg, sent, events = make(tmp_path)
-    near = reg.register(*offset(*CAM, north_m=300), radius_m=1000, first_aid=True)
-    reg.register(*offset(*CAM, east_m=1500), radius_m=1000)
-    wide = reg.register(*offset(*CAM, east_m=1500), radius_m=2000, lang="en")
+    near = reg.register(terms=TERMS, *offset(*CAM, north_m=300), radius_m=1000, first_aid=True)
+    reg.register(terms=TERMS, *offset(*CAM, east_m=1500), radius_m=1000)
+    wide = reg.register(terms=TERMS, *offset(*CAM, east_m=1500), radius_m=2000, lang="en")
     a.on_event({"type": "incident.confirmed", "ts": 14.0, "incident": {"id": 1, "kinds": ["VANISHED_IN_ROAD"]}})
     a.on_event(verified())
     drain(a)
@@ -94,7 +95,7 @@ def test_a_verified_accident_alerts_the_volunteers_in_range(tmp_path):
 def test_only_accidents_the_ai_verified_alert_anyone(tmp_path):
     """The AI alone decides (13 Nov: the operator's confirm / dismiss buttons were removed)."""
     a, reg, sent, events = make(tmp_path)
-    reg.register(*offset(*CAM, north_m=100))
+    reg.register(terms=TERMS, *offset(*CAM, north_m=100))
     a.on_event(verified(status="needs_review", result={**FALL, "accident": "uncertain"}))
     a.on_event(verified(iid=2, status="unverified", result={}))
     a.on_event(verified(iid=3, status="rejected", result={**FALL, "accident": "no"}))
@@ -108,13 +109,13 @@ def test_only_accidents_the_ai_verified_alert_anyone(tmp_path):
 
 def test_test_clips_alert_nobody_unless_it_is_a_demo(tmp_path):
     a, reg, sent, _ = make(tmp_path / "a", live=False, geo=False)
-    reg.register(*CAM)
+    reg.register(terms=TERMS, *CAM)
     a.on_event(verified())
     drain(a)
     assert not sent and not a.active
     d, reg2, sent2, _ = make(tmp_path / "b", live=False, demo=True, geo=False)
-    jury = reg2.register(*offset(45.7537, 21.2257, north_m=400))  # at the venue
-    reg2.register(*CAM, lang="en")  # far away from the demo place: a demo alerts everyone anyway
+    jury = reg2.register(terms=TERMS, *offset(45.7537, 21.2257, north_m=400))  # at the venue
+    reg2.register(terms=TERMS, *CAM, lang="en")  # far away from the demo place: a demo alerts everyone anyway
     d.on_event(verified())
     drain(d)
     assert len(sent2) == 2 and all(p["title"].startswith("[DEMO") for p in sent2)
@@ -132,7 +133,7 @@ def test_test_clips_alert_nobody_unless_it_is_a_demo(tmp_path):
 
 def test_help_page_content_and_answers(tmp_path):
     a, reg, sent, events = make(tmp_path)
-    v = reg.register(*offset(*CAM, north_m=200))
+    v = reg.register(terms=TERMS, *offset(*CAM, north_m=200))
     a.on_event(verified())
     drain(a)
     token = a.by_incident[1]
@@ -166,7 +167,7 @@ def test_steps_are_written_in_advance_per_kind():
 
 def test_a_volunteer_is_not_flooded(tmp_path):
     a, reg, sent, _ = make(tmp_path, max_alerts_per_10min=1)
-    reg.register(*offset(*CAM, north_m=100))
+    reg.register(terms=TERMS, *offset(*CAM, north_m=100))
     a.on_event(verified(iid=1))
     a.on_event(verified(iid=2))
     drain(a)
@@ -180,7 +181,7 @@ def test_a_demo_alerts_on_every_run(tmp_path):
     for run in range(5):  # five runs of the same clip, one after another (the registry is kept on disk)
         d, reg, sent, _ = make(tmp_path, live=False, demo=True, geo=False, max_alerts_per_10min=3)
         if run == 0:
-            reg.register(45.7537, 21.2257)
+            reg.register(45.7537, 21.2257, terms=TERMS)
         d.on_event(verified())
         drain(d)
         assert len(sent) == 1, run
@@ -207,10 +208,11 @@ def test_web_routes_are_public_and_the_qr_code_reads_back(tmp_path):
             assert r.status == 200 and b"/api/volunteers" in r.read()
         with urllib.request.urlopen(base + "/join", timeout=5) as r:  # the QR code full screen, for the presentation
             assert r.status == 200 and b"/qr/volunteer.png" in r.read()
-        code, reg_ans = post("/api/volunteers", {"lat": CAM[0], "lng": CAM[1], "radius_m": 500, "first_aid": True})
+        code, reg_ans = post("/api/volunteers", {"lat": CAM[0], "lng": CAM[1], "radius_m": 500, "first_aid": True,
+                                                 "accept_terms": True})
         assert code == 200 and reg_ans["topic"].startswith("vs-") and reg_ans["subscribe_url"].endswith(reg_ans["topic"])
         assert reg_ans["app_url"].startswith("ntfy://ntfy.sh/")
-        assert post("/api/volunteers", {"lat": 999, "lng": 0})[0] == 400
+        assert post("/api/volunteers", {"lat": 999, "lng": 0, "accept_terms": True})[0] == 400
         assert post("/api/volunteers/test", {"token": reg_ans["token"]})[0] == 200 and sent[-1]["topic"] == reg_ans["topic"]
         status = json.loads(urllib.request.urlopen(base + "/api/community", timeout=5).read())
         assert status["volunteers"] == 1 and status["volunteer_url"] == "http://192.168.1.38:8080/volunteer"

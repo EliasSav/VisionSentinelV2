@@ -1,0 +1,96 @@
+body[data-safety] {
+  --background: #101923;
+  --surface: #172430;
+  --text: #eef3f7;
+  --muted: #adbbc8;
+  --line: #344655;
+  --accent: #88bce8;
+  --amber: #f0c06c;
+  --red: #ee978e;
+  font-size: 14px;
+}
+body[data-safety] .preview { background: #233749; color: #e2ebf4; }
+body[data-safety] .preview select,
+body[data-safety] .preview button { background: #142331; color: #e2ebf4; border-color: #678095; }
+body[data-safety] main { max-width: 1120px; }
+body[data-safety] .masthead { padding: 24px 0; border-bottom: 2px solid #5483aa; }
+body[data-safety] .emblem { filter: none; }
+body[data-safety] .brand { font-size: 13px; letter-spacing: 1.1px; }
+body[data-safety] .brand small { margin-top: 4px; color: var(--muted); }
+body[data-safety] .document-label { font-size: 9px; }
+body[data-safety] .title { padding: 28px 0 22px; }
+body[data-safety] .title h1 { font: 600 35px/1.16 "Segoe UI", Arial, sans-serif; letter-spacing: -1px; margin: 8px 0 10px; }
+body[data-safety] .title > div > p:last-child { font-size: 12px; }
+body[data-safety] .title .eyebrow { font-size: 9px; letter-spacing: 1.5px; }
+body[data-safety] .status { background: #3c3120; border: 1px solid #9e7b43; color: #ffda95; border-radius: 4px; font-size: 11px; }
+body[data-safety][data-tone=red] .status { background: #203d55; color: #b3dcff; border-color: #547c9f; }
+body[data-safety][data-tone=muted] .status { background: #28323d; color: #c1cbd5; border-color: #667888; }
+.review-notice { display: flex; align-items: start; gap: 12px; padding: 14px 16px; margin-bottom: 20px; border: 1px solid #7d653e; border-left: 3px solid #e0ad50; border-radius: 4px; background: #302b22; }
+.notice-icon { display: grid; place-items: center; height: 20px; width: 20px; border: 1px solid #e0ad50; color: #f6d28f; border-radius: 50%; font-weight: 650; flex: none; font-size: 12px; }
+.review-notice strong { display: block; color: #f6d28f; font-size: 12px; font-weight: 600; }
+.review-notice p { font-size: 11px; color: #d5c8ad; margin-top: 3px; }
+body[data-safety] .jump { gap: 24px; font-size: 10px; padding: 12px 0 17px; }
+body[data-safety] .layout { gap: 17px; }
+body[data-safety] .panel { border-radius: 6px; padding: 22px; }
+body[data-safety] h2 { font-size: 19px; font-weight: 600; letter-spacing: -.35px; }
+body[data-safety] .eyebrow { font-size: 9px; margin-bottom: 10px; color: #97b8d2; }
+body[data-safety] .summary { border-left: 3px solid #6fa3cf; }
+body[data-safety] #description { font-size: 13px; line-height: 1.85; }
+body[data-safety] .facts strong { font-size: 15px; color: var(--text); }
+body[data-safety] .facts span { font-size: 10px; }
+body[data-safety] .frame { border-radius: 4px; }
+body[data-safety] .frame time { color: #aaccea; }
+body[data-safety] .frame span { font-size: 10px; }
+body[data-safety] .frame small { font-size: 9px; }
+body[data-safety] .frame img { aspect-ratio: 16/10; }
+body[data-safety] .attributes { background: #14212c; }
+body[data-safety] .attributes dl { font-size: 11px; }
+body[data-safety] dt,
+body[data-safety] dd { padding: 10px 0; }
+body[data-safety] .integrity { background: #14212c; }
+body[data-safety] li time { color: #accce6; }
+body[data-safety] footer { font-size: 8px; }
+.report-edition { color: var(--muted); font: 9px Consolas, monospace; padding-top: 14px; display: flex; justify-content: space-between; gap: 12px; }
+/* White document variant for printed incident dossiers. */
+body[data-safety=white] { color-scheme: light; --background: #e9edf1; --surface: #fff; --text: #192c3d; --muted: #536677; --line: #d1dae2; --accent: #285b85; --amber: #8a5a15; }
+body[data-safety=white] main { background: white; border: 1px solid #cbd5df; max-width: 980px; margin: 25px auto; padding: 0 38px; box-shadow: 0 8px 30px #193a5910; }
+body[data-safety=white] .masthead { border-bottom: 3px solid #244f72; }
+body[data-safety=white] .title h1 { font-family: "Segoe UI", Arial, sans-serif; font-size: 34px; font-weight: 650; }
+body[data-safety=white] .document-label b { color: #244f72; }
+body[data-safety=white] .status { background: #fff5df; border-color: #c5a05d; color: #805317; }
+body[data-safety=white][data-tone=red] .status { background: #eaf2fa; border-color: #86a6c1; color: #204f77; }
+body[data-safety=white][data-tone=muted] .status { background: #edf0f3; border-color: #b7c2cc; color: #536575; }
+body[data-safety=white] .review-notice { background: #fff8e9; border-color: #dac08d; border-left-color: #bd872b; }
+body[data-safety=white] .review-notice strong { color: #805317; }
+body[data-safety=white] .review-notice p { color: #745e3a; }
+body[data-safety=white] .notice-icon { color: #805317; border-color: #b78d44; }
+body[data-safety=white] .panel { padding: 22px 0; border: 0; border-top: 1px solid #d1dae2; border-radius: 0; }
+body[data-safety=white] .summary { padding: 20px; background: #f1f6fb; border: 1px solid #d3e0ec; border-left: 3px solid #416f98; }
+body[data-safety=white] .eyebrow { color: #3f6788; }
+body[data-safety=white] .attributes,
+body[data-safety=white] .integrity { background: white; }
+body[data-safety=white] .frame { background: #f5f7fa; }
+body[data-safety=white] .frame time,
+body[data-safety=white] li time { color: #3a6285; }
+body[data-safety=white] .dispatch-grid { gap: 5px 28px; }
+@media(max-width:740px) {
+  body[data-safety] .panel { padding: 18px; }
+  body[data-safety] .title h1 { font-size: 30px; }
+  body[data-safety=white] main { margin: 0; padding: 0 18px; border: 0; }
+  body[data-safety=white] .panel { padding: 18px 0; }
+  body[data-safety=white] .summary { padding: 18px; }
+}
+@media print {
+  body[data-safety] { --background:#fff; --surface:#fff; --text:#182c3e; --muted:#526475; --line:#c5d1dc; --accent:#285b85; }
+  body[data-safety] main { padding: 0; margin: 0; border: 0; box-shadow: none; }
+  body[data-safety] .panel,
+  body[data-safety] .attributes,
+  body[data-safety] .integrity { background: white; padding: 10px; }
+  body[data-safety] .title h1 { font-size: 25pt; }
+  body[data-safety] .review-notice { background: #fff8e9; color: #634b22; break-inside: avoid; }
+  body[data-safety] .review-notice strong,
+  body[data-safety] .review-notice p { color: #634b22; }
+  body[data-safety] .eyebrow,
+  body[data-safety] li time,
+  body[data-safety] .frame time { color: #285b85; }
+}

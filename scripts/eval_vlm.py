@@ -38,6 +38,7 @@ from visionsentinel.config import load_settings  # noqa: E402
 from visionsentinel.incidents.keyframes import Keyframe  # noqa: E402
 from visionsentinel.verify.gemini import GeminiVerifier  # noqa: E402
 from visionsentinel.verify.vlm import OllamaVerifier  # noqa: E402
+from visionsentinel.community import safety  # noqa: E402
 
 
 class _GeminiOnly:
@@ -159,6 +160,10 @@ def main() -> int:
                   f"{(v.latency_s or 0):5.1f} s  {(r.get('description') or v.error or '')[:80]}")
             if args.full and r.get("description"):
                 print(f"      {r.get('incident_type_text') or ''}: {r['description']}")
+                hz = r.get("hazards") if isinstance(r.get("hazards"), dict) else {}
+                seen = ", ".join(f"{k} {x}" for k, x in hz.items() if x != "no") or "none"
+                d = safety.assess(r, settings.community.hazard_unsure)
+                print(f"      dangers: {seen} -> volunteers: {d.level}" + (f" ({d.text('en')})" if d.reasons else ""))
 
     if not rows:
         return 1

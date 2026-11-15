@@ -47,6 +47,14 @@ def main() -> int:
             src = resolver()
         except Exception as e:  # noqa: BLE001
             print(f"FAILED to find the stream: {type(e).__name__}: {e}")
+            src = None
+        from visionsentinel.ingest.resolve import _is_private  # noqa: E402
+        for page, link in resolver.found:  # every link seen: a private one only works inside the operator's network
+            print(f"  found on {page.split('?')[0][:60]}: {hide(link)[:110]}"
+                  + ("   <- PRIVATE network, not usable from here" if _is_private(link) else ""))
+        if not resolver.found:
+            print("  no stream link at all in the page or the players it embeds")
+        if src is None:
             return 1
         left = resolver.expires_in()
         print(f"stream: {hide(src)}  (found in {time.perf_counter() - t0:.1f} s"

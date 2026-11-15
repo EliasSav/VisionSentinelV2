@@ -1,0 +1,124 @@
+/* Saturated alternatives to the muted Orange studies. */
+body[data-vivid] {
+  --accent: #ff6b00;
+  --background: #101010;
+  --surface: #1c1c1c;
+  --line: #414141;
+  --muted: #b6b6b6;
+  --amber: #ffb700;
+  --red: #ff7972;
+  --text: #fffaf4;
+}
+body[data-vivid] .preview { background: #ff6b00; color: #16100b; font-weight: 600; }
+body[data-vivid] .preview button,
+body[data-vivid] .preview select { background: #ffe6d0; border-color: #853500; color: #211207; }
+body[data-vivid] .emblem { filter: saturate(2); }
+body[data-vivid] .masthead { border-bottom: 0; }
+body[data-vivid] .orange-switcher { border: 1px solid #555; padding: 14px 18px; background: #181818; }
+body[data-vivid] .orange-switcher a[aria-current] { background: #ff6b00; color: #17100a; font-weight: 700; padding: 5px 12px; }
+body[data-vivid] .title { margin-top: 24px; padding: 32px; background: #ff6b00; color: #15100c; border-radius: 0; position: relative; }
+body[data-vivid] .title::after { content: '014'; font: 800 145px/1 "Segoe UI", sans-serif; position: absolute; right: 22px; top: 0; opacity: .09; pointer-events: none; }
+body[data-vivid] .title .eyebrow { color: #482109; font-size: 10px; font-weight: 700; }
+body[data-vivid] .title h1 { font-weight: 800; font-size: clamp(47px, 7vw, 88px); line-height: .95; letter-spacing: -.065em; position: relative; z-index: 1; }
+body[data-vivid] .title h1 span,
+body[data-vivid] .title h1 em { color: #fff8ef; }
+body[data-vivid] .title > div > p:last-child { color: #46220b; font-size: 12px; }
+body[data-vivid] .title .status { background: #17100d; color: #fff0df; border: 0; font-weight: 700; padding: 11px 15px; position: relative; z-index: 1; }
+body[data-vivid] .hero-evidence { margin-top: 18px; border: 0; border-bottom: 4px solid #ff6b00; border-radius: 0; }
+body[data-vivid] .hero-evidence > img { filter: saturate(1.15) brightness(.85); }
+body[data-vivid] .target-mark { border: 2px solid #ff6b00; box-shadow: 0 0 0 5px #ff6b0033; }
+body[data-vivid] .hero-bottom .eyebrow { background: #ff6b00; color: #1a1009; display: inline-block; padding: 4px 7px; font-weight: 700; }
+body[data-vivid] .hero-time { color: #ffb05c; }
+body[data-vivid] .panel { border-radius: 0; }
+body[data-vivid] .summary { background: #24201c; border: 1px solid #6a3f23; border-top: 5px solid #ff6b00; }
+body[data-vivid] .summary h2 { font-size: 30px; font-weight: 650; letter-spacing: -1px; }
+body[data-vivid] .facts { border-top: 1px solid #83512f; }
+body[data-vivid] .facts strong { color: #ff923e; font-weight: 650; }
+body[data-vivid] .eyebrow { color: #ff943e; }
+body[data-vivid] .frame { border-radius: 0; }
+body[data-vivid] .frame:hover { border-color: #ff6b00; }
+body[data-vivid] .frame span { background: #ff6b00; color: #1c1005; padding-bottom: 8px; }
+body[data-vivid] .frame time { color: #40210b; }
+body[data-vivid] .jump { border-color: #ff6b00; }
+body[data-vivid] .jump a { color: #ff9b50; }
+body[data-vivid] .file-row code { color: #ff9a4f; }
+/* Voltage — a tangerine cover and sharp black document grid. */
+body[data-vivid=voltage] .brand { font-weight: 800; }
+body[data-vivid=voltage] .command-grid { grid-template-columns: 1.7fr 1fr; }
+body[data-vivid=voltage] .attributes { border-top: 5px solid #ff6b00; }
+body[data-vivid=voltage] .integrity { background: #ff6b00; color: #1c1209; border-color: #ff6b00; }
+body[data-vivid=voltage] .integrity .eyebrow,
+body[data-vivid=voltage] .integrity code,
+body[data-vivid=voltage] .integrity .file-row span,
+body[data-vivid=voltage] .integrity .hint { color: #4b250e; }
+body[data-vivid=voltage] .integrity .file-row { border-color: #9a4106; }
+/* Flare — bright paper, orange typographic cover, electric blue details. */
+body[data-vivid=flare] { color-scheme: light; --background: #ff6b00; --surface: #fffdf6; --text: #172035; --line: #c8ced6; --muted: #536079; --accent: #f05b00; --amber: #9d440b; }
+body[data-vivid=flare] main { margin: 25px auto; background: #fffdf6; border: 0; box-shadow: 14px 14px 0 #192c67; padding: 0 36px; }
+body[data-vivid=flare] .masthead { border-bottom: 2px solid #1c306a; }
+body[data-vivid=flare] .orange-switcher { background: #fffdf6; border: 0; border-bottom: 1px solid #c8ced6; }
+body[data-vivid=flare] .orange-switcher a { color: #3c4b67; }
+body[data-vivid=flare] .paper-ribbon { border-bottom: 0; padding: 19px 0 0; margin-top: 8px; }
+body[data-vivid=flare] .paper-ribbon > span:first-child { font: 800 39px/1 "Segoe UI", sans-serif; letter-spacing: -2px; color: #f05b00; }
+body[data-vivid=flare] .title { margin: 24px -36px; padding: 36px; }
+body[data-vivid=flare] .title h1 { font-family: "Segoe UI", sans-serif; font-weight: 800; font-size: clamp(46px, 7vw, 77px); letter-spacing: -.06em; }
+body[data-vivid=flare] .title h1 em { font-style: normal; }
+body[data-vivid=flare] .title .status { background: #1c306a; }
+body[data-vivid=flare] .summary { background: #1c306a; color: white; padding: 25px; border: 0; }
+body[data-vivid=flare] .summary .eyebrow { color: #ffb365; }
+body[data-vivid=flare] #description { color: #e0e6fa; }
+body[data-vivid=flare] .facts { border-color: #5c71aa; }
+body[data-vivid=flare] .facts span { color: #d1d9ee; }
+body[data-vivid=flare] .facts strong { color: #ffab5f; }
+body[data-vivid=flare] h2 { font-family: "Segoe UI", sans-serif; font-weight: 700; }
+body[data-vivid=flare] .frame { background: #edf0f8; }
+body[data-vivid=flare] .frame img { filter: saturate(1.1); }
+body[data-vivid=flare] .eyebrow { color: #bc4800; }
+body[data-vivid=flare] .frame span { background: #ff6b00; }
+body[data-vivid=flare] .integrity { border-top: 3px solid #1c306a; }
+body[data-vivid=flare] .file-row code { color: #ab4100; }
+/* Pulse — dark navy with a hot-orange analysis column. */
+body[data-vivid=pulse] { --background: #081224; --surface: #122139; --line: #304768; --text: #f5f7fc; --muted: #acbad0; }
+body[data-vivid=pulse] .orange-switcher { background: #0e1c32; border-color: #304768; }
+body[data-vivid=pulse] .title { background: transparent; padding: 7px 0 25px; }
+body[data-vivid=pulse] .title::after { color: #ff6b00; opacity: .13; }
+body[data-vivid=pulse] .title h1 { color: white; font-weight: 750; }
+body[data-vivid=pulse] .title h1 span { color: #ff790d; font-weight: 750; }
+body[data-vivid=pulse] .title .eyebrow { color: #ff9a51; }
+body[data-vivid=pulse] .title > div > p:last-child { color: #b2c1da; }
+body[data-vivid=pulse] .title .status { background: #ff6b00; color: #211103; }
+body[data-vivid=pulse] .signal-ticks { color: #ff9c4c; }
+body[data-vivid=pulse] .summary { background: #ff6b00; color: #211103; border: 0; border-top: 5px solid #ffc244; }
+body[data-vivid=pulse] .summary .eyebrow { color: #4f260b; }
+body[data-vivid=pulse] #description { color: #442208; }
+body[data-vivid=pulse] .facts { border-color: #9d430b; }
+body[data-vivid=pulse] .facts span { color: #4c260a; }
+body[data-vivid=pulse] .facts strong { color: #211103; }
+body[data-vivid=pulse] .summary .note { color: #331b09; border-color: #713107; }
+body[data-vivid=pulse] .evidence { background: #122139; }
+body[data-vivid=pulse] .attributes { border-top: 5px solid #ff6b00; }
+body[data-vivid=pulse] .hero-evidence { margin-top: 0; }
+@media (max-width: 800px) {
+  body[data-vivid=voltage] .command-grid { display: flex; flex-direction: column; }
+  body[data-vivid=flare] main { margin: 0; box-shadow: none; }
+}
+@media (max-width: 480px) {
+  body[data-vivid] .title { padding: 23px 19px; }
+  body[data-vivid] .title h1 { font-size: 49px; }
+  body[data-vivid] .title::after { font-size: 105px; top: 10px; right: 10px; }
+  body[data-vivid=pulse] .title { padding: 10px 0 23px; }
+  body[data-vivid=flare] main { padding: 0 20px; }
+  body[data-vivid=flare] .title { margin: 20px -20px; padding: 25px 20px; }
+  body[data-vivid=flare] .title h1 { font-size: 43px; }
+  body[data-vivid] .orange-switcher { gap: 12px; padding: 12px; }
+}
+@media print {
+  body[data-vivid], body[data-vivid=flare] { --background: white; --surface: white; --text: #222; --muted: #555; --line: #ccc; --accent: #c74d00; }
+  body[data-vivid] .title { background: #fff1e5; padding: 12px; color: #222; }
+  body[data-vivid] .title::after { display: none; }
+  body[data-vivid] .title h1 { font-size: 30pt; color: #222; }
+  body[data-vivid] .title h1 span, body[data-vivid] .title h1 em { color: #c74d00; }
+  body[data-vivid] .summary, body[data-vivid] .integrity { background: white; color: #222; border: 1px solid #bbb; }
+  body[data-vivid] #description, body[data-vivid] .facts span, body[data-vivid] .facts strong { color: #333; }
+  body[data-vivid] main { box-shadow: none; margin: 0; padding: 0; }
+}

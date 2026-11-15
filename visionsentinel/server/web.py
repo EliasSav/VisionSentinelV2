@@ -103,8 +103,10 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             if path in ("/", "/home", "/home.html"):
                 self._file(STATIC / "home.html")
-            elif path in ("/dashboard", "/dashboard/", "/index.html"):
+            elif path in ("/dashboard", "/index.html"):
                 self._file(STATIC / "index.html")
+            elif path == "/dashboard/":  # the page's links are relative (it also runs under /live/ on the server)
+                self._send(302, b"", "text/plain", {"Location": "../dashboard"})
             elif path.startswith("/static/"):
                 p = (STATIC / unquote(path[len("/static/"):])).resolve()
                 if STATIC not in p.parents:
@@ -234,7 +236,9 @@ class _Handler(BaseHTTPRequestHandler):
             after = int(q.get("after", ["-1"])[0])
         except ValueError:
             after = -1
-        packet = self.hub.wait_raw(after, timeout=2.0)
+        # through the public proxy (Caddy on the cloud server adds X-Forwarded-For): the lighter, slower picture
+        remote = bool(self.headers.get("X-Forwarded-For"))
+        packet = self.hub.wait_raw(after, timeout=2.0, remote=remote)
         if packet is None:
             self.send_response(204)
             self.send_header("Cache-Control", "no-store")

@@ -23,6 +23,8 @@
       <p class="meta"><span id="away" class="hidden"></span><span id="time"></span></p>
     </div>
 
+    <div class="notice hidden" id="safety" role="alert"><b id="safetyHead"></b><p id="safetyText"></p></div>
+
     <div class="card">
       <h2 data-t="seen"></h2>
       <ul class="dots" id="what"></ul>
@@ -39,7 +41,7 @@
       <p class="muted" data-t="routeNote"></p>
     </div>
 
-    <div class="card">
+    <div class="card" id="answerCard">
       <h2 data-t="answer"></h2>
       <div class="row">
         <button class="big primary" data-status="going" data-t="going"></button>
@@ -85,6 +87,14 @@ const T = {
         mapHint: "Trage harta ca s-o muți, + / − pentru zoom.",
         demoNote: "Demonstrație: acum primesc alerta toți cei înscriși. În realitate o primesc doar voluntarii în raza cărora se află camera.",
         counts: (c) => `<span><b>${c.notified}</b> anunțați</span><span><b>${c.going}</b> pe drum</span><span><b>${c.arrived}</b> la fața locului</span>`,
+        dangerTitle: "Nu te apropia", stopHead: "STOP: nu te apropia",
+        stop: (why) => `Situația s-a schimbat: ${why}. Dacă ești acolo, îndepărtează-te și ține-i pe ceilalți departe. Sună la 112.`,
+        holdHead: "Pericol: nu chemăm pe nimeni la fața locului",
+        hold: (why) => `${why ? why[0].toUpperCase() + why.slice(1) + ". " : ""}Dacă ești deja aproape și în siguranță, sună la 112 și ține-i pe ceilalți departe.`,
+        trainedHead: "Alertă doar pentru voluntarii cu curs de prim ajutor",
+        trained: (why) => `Atenție: ${why}. Privește întâi de la distanță și nu intra pe carosabil.`,
+        enoughHead: "Sunt destui oameni pe drum", enough: "Nu mai e nevoie să vii. Mulțumim!",
+        cautionHead: "Ai grijă",
         thanks: "Mulțumim! Dispecerul vede răspunsul tău.", gone: "Linkul nu mai e valabil (alarma e veche sau serverul a repornit)." },
   en: { appTitle: "Alert", eyebrow: "Accident verified by the AI", seen: "What is visible",
         title: "Help needed", demo: "DEMO", aiText: "The AI's description", whereTitle: "Where the accident is",
@@ -96,6 +106,14 @@ const T = {
         mapHint: "Drag the map to move it, + / − to zoom.",
         demoNote: "Demo: everyone signed up gets this alert now. For real, only the volunteers whose radius covers the camera get it.",
         counts: (c) => `<span><b>${c.notified}</b> notified</span><span><b>${c.going}</b> on the way</span><span><b>${c.arrived}</b> on scene</span>`,
+        dangerTitle: "Do not go there", stopHead: "STOP: do not go near",
+        stop: (why) => `The situation has changed: ${why}. If you are there, move away and keep others away. Call 112.`,
+        holdHead: "Danger: nobody is called to the scene",
+        hold: (why) => `${why ? why[0].toUpperCase() + why.slice(1) + ". " : ""}If you are already nearby and safe, call 112 and keep others away.`,
+        trainedHead: "Alert for volunteers with first-aid training only",
+        trained: (why) => `Caution: ${why}. Look from a safe distance first and stay off the road.`,
+        enoughHead: "Enough people are on the way", enough: "You do not need to come. Thank you!",
+        cautionHead: "Be careful",
         thanks: "Thank you! The dispatcher sees your answer.", gone: "This link is no longer valid (an old alert, or the server restarted)." }
 };
 const $ = (id) => document.getElementById(id);
@@ -153,6 +171,22 @@ function render() {
   $("steps").innerHTML = data.steps.map((s) => `<li>${esc(s)}</li>`).join("");
   $("say").textContent = data.call_text;
   $("counts").innerHTML = T[lang].counts(data.counts);
+  // safety (community/safety.py): a dangerous scene or a later STOP hides "on my way" and the directions
+  const danger = data.level === "hold" || !!data.stopped;
+  const box = $("safety");
+  let head = "", text = "", tone = "";
+  if (data.stopped) { head = T[lang].stopHead; text = T[lang].stop(data.stopped); tone = "red"; }
+  else if (data.level === "hold") { head = T[lang].holdHead; text = T[lang].hold(data.level_reasons); tone = "red"; }
+  else if (data.level === "trained") { head = T[lang].trainedHead; text = T[lang].trained(data.level_reasons || "-"); tone = "amber"; }
+  else if (data.enough) { head = T[lang].enoughHead; text = T[lang].enough; tone = "green"; }
+  else if (data.level_reasons) { head = T[lang].cautionHead; text = T[lang].trained(data.level_reasons); tone = "amber"; }
+  box.className = `notice ${tone}` + (head ? "" : " hidden");
+  $("safetyHead").textContent = head; $("safetyText").textContent = text;
+  $("answerCard").classList.toggle("hidden", danger);
+  if (danger) {
+    document.querySelector("h1[data-t=title]").textContent = T[lang].dangerTitle;
+    $("route").classList.add("hidden"); $("waze").classList.add("hidden");
+  }
   document.querySelectorAll("[data-status]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.status === mine)));
   drawMap();
 }

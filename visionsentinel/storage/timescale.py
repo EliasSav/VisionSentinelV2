@@ -45,6 +45,8 @@ SCHEMA = [
     "ALTER TABLE vs_incidents ADD COLUMN IF NOT EXISTS volunteers_notified integer",
     "ALTER TABLE vs_incidents ADD COLUMN IF NOT EXISTS volunteers_going integer",
     "ALTER TABLE vs_incidents ADD COLUMN IF NOT EXISTS volunteers_arrived integer",
+    # safety (14 Nov): who was called and why - help / trained: <reasons> / hold: <reasons> / stopped: <reasons>
+    "ALTER TABLE vs_incidents ADD COLUMN IF NOT EXISTS volunteer_policy text",
 ]
 HYPERTABLES = ["vs_traffic", "vs_signals"]
 AGGREGATES = [
@@ -78,8 +80,9 @@ INSERT = {
                "description = %s, folder = %s, updated_at = now() WHERE incident_key = %s",
     "volunteers": "UPDATE vs_incidents SET volunteers_notified = %s, volunteers_going = %s, volunteers_arrived = %s, "
                   "updated_at = now() WHERE incident_key = %s",
+    "policy": "UPDATE vs_incidents SET volunteer_policy = %s, updated_at = now() WHERE incident_key = %s",
 }
-ORDER = ["traffic", "signal", "incident", "verdict", "volunteers"]  # an incident row exists before its verdict
+ORDER = ["traffic", "signal", "incident", "verdict", "volunteers", "policy"]  # an incident row exists before its verdict
 
 GROUPS = {"car": "cars", "truck": "heavy", "bus": "heavy", "tram": "heavy", "train": "heavy",
           "motorcycle": "two_wheelers", "bicycle": "two_wheelers", "person": "pedestrians"}
@@ -219,10 +222,15 @@ class TimescaleStore:
             self._put("verdict", (e.get("status"), e.get("decided_by") or "local", _said(local),
                                   _said(ops.get("gemini")), str(e.get("description") or "")[:1000],
                                   e.get("folder"), self._key(e["incident_id"])))
-        elif t in ("community.alerted", "community.response") and e.get("counts"):
+        if t in ("community.alerted", "community.response") and e.get("counts"):
             c = e["counts"]
             self._put("volunteers", (int(c.get("notified", 0)), int(c.get("going", 0)), int(c.get("arrived", 0)),
                                      self._key(e["incident_id"])))
+        if t == "community.alerted" and e.get("level"):
+            why = (e.get("safety") or {}).get("reasons_text") or ""
+            self._put("policy", (f"{e['level']}: {why}" if why else e["level"], self._key(e["incident_id"])))
+        elif t == "community.stopped":
+            self._put("policy", (f"stopped: {e.get('reasons_text') or ''}", self._key(e["incident_id"])))
 
     def _key(self, iid: int) -> str:
         return f"{self.camera_id}_{self.run_key}_{iid}"

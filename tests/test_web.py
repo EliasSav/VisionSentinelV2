@@ -24,7 +24,7 @@ def test_dashboard_endpoints(tmp_path):
         code, ctype, body = _get(base + "/")  # the main page (presentation), with the way into the detection
         assert code == 200 and "text/html" in ctype and b"VisionSentinel" in body and b'href="/dashboard"' in body
         code, ctype, body = _get(base + "/dashboard")
-        assert code == 200 and b"/static/app.js" in body
+        assert code == 200 and b'src="static/app.js"' in body
         assert _get(base + "/static/app.js")[0] == 200
 
         inc = {"id": 1, "state": "confirmed", "score": 0.9, "impact_ts": 3.0, "confirmed_ts": 6.0, "signals": [],
@@ -128,3 +128,95 @@ def test_a_second_dashboard_on_the_same_port_fails():
             LiveServer(LiveHub({"id": "b", "name": "B"}), "127.0.0.1", first.port)
     finally:
         first.stop()
+
+
+def test_a_lighter_stream_for_a_remote_browser():
+    """--stream-width / --stream-quality (a cloud server): the browser gets a smaller JPEG, the overlay keeps the
+    source size so the boxes still land on the right spots."""
+    import cv2
+
+    rng = np.random.default_rng(0)
+    frame = cv2.GaussianBlur(rng.integers(0, 255, (720, 1280, 3), dtype=np.uint8), (5, 5), 0)
+    sizes = {}
+    for name, kw in (("full", {}), ("light", {"raw_max_width": 640, "raw_quality": 60})):
+        hub = LiveHub({"id": "t", "name": "t"}, **kw)
+        hub._raw_seen = 1e18  # a browser is watching
+        hub.publish_raw({"ts": 0.0, "w": 1280, "h": 720}, jpeg=None, image=frame)
+        pkt = hub.wait_raw(0, timeout=0.5)
+        n = struct.unpack(">I", pkt[:4])[0]
+        head = json.loads(pkt[4:4 + n])
+        img = cv2.imdecode(np.frombuffer(pkt[4 + n:], np.uint8), cv2.IMREAD_COLOR)
+        assert head["w"] == 1280 and head["h"] == 720
+        sizes[name] = (img.shape[1], len(pkt) - 4 - n)
+    assert sizes["full"][0] == 1280 and sizes["light"][0] == 640
+    assert sizes["light"][1] < sizes["full"][1] / 2
+
+
+def test_browsers_behind_the_public_proxy_get_a_lighter_slower_picture():
+    """A laptop behind the cloud server (ssh tunnel): browsers that come through Caddy (X-Forwarded-For) get a smaller
+    JPEG at most remote_fps times a second; a browser on the laptop itself keeps the full picture."""
+    import cv2
+
+    rng = np.random.default_rng(1)
+    frame = cv2.GaussianBlur(rng.integers(0, 255, (720, 1280, 3), dtype=np.uint8), (5, 5), 0)
+    ok, full = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
+    hub = LiveHub({"id": "t", "name": "t"}, remote_max_width=640, remote_quality=60, remote_fps=5)
+    srv = LiveServer(hub, "127.0.0.1", 0).start()
+    base = f"http://127.0.0.1:{srv.port}"
+
+    def fetch(after, proxied):
+        req = urllib.request.Request(f"{base}/api/frame?after={after}",
+                                     headers={"X-Forwarded-For": "203.0.113.7"} if proxied else {})
+        t0 = time.perf_counter()
+        with urllib.request.urlopen(req, timeout=5) as r:
+            body = r.read()
+        n = struct.unpack(">I", body[:4])[0]
+        img = cv2.imdecode(np.frombuffer(body[4 + n:], np.uint8), cv2.IMREAD_COLOR)
+        return json.loads(body[4:4 + n])["id"], img.shape[1], time.perf_counter() - t0
+
+    stop = threading.Event()
+
+    def feed():
+        while not stop.is_set():
+            hub.publish_raw({"ts": 0.0, "w": 1280, "h": 720}, jpeg=full.tobytes(), image=frame)
+            time.sleep(0.04)
+    try:
+        hub._raw_seen = time.time()
+        threading.Thread(target=feed, daemon=True).start()
+        rid, width, _ = fetch(-1, proxied=False)
+        assert width == 1280  # the laptop's own browser: the full frame
+        rid, width, _ = fetch(-1, proxied=True)
+        assert width == 640  # through the proxy: the lighter one
+        _, width, took = fetch(rid, proxied=True)
+        assert width == 640 and took >= 0.15  # at most 5 a second (frames are published every ~0.04 s)
+        _, _, took_local = fetch(rid, proxied=False)
+        assert took_local < 0.15  # local browsers are not slowed down
+    finally:
+        stop.set()
+        srv.stop()
+
+
+def test_the_dashboard_also_works_under_a_path_prefix():
+    """One site, two analyses (14 Nov): the server's live Giroc camera is the same dashboard at /live/ (Caddy strips the
+    prefix). So the dashboard and the zone editor only use relative links; "/" (the main page) stays absolute."""
+    import re
+    from pathlib import Path
+    static = Path(__file__).resolve().parents[1] / "visionsentinel" / "server" / "static"
+    absolute = re.compile(r"""["'`]/(api/|events\b|files/|stream\.mjpg|snapshot\.jpg|static/|zones\b|dashboard\b)""")
+    for f in ("app.js", "zones.js", "index.html", "zones.html"):
+        assert not absolute.findall((static / f).read_text(encoding="utf-8")), f
+    hub = LiveHub({"id": "t", "name": "Test", "links": {"live": "https://x.example/live/dashboard"}})
+    srv = LiveServer(hub, "127.0.0.1", 0).start()
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{srv.port}/dashboard/")
+        opener = urllib.request.build_opener(type("NoRedirect", (urllib.request.HTTPRedirectHandler,),
+                                                  {"redirect_request": lambda *a, **k: None}))
+        try:
+            opener.open(req, timeout=3)
+            raise AssertionError("expected a redirect")
+        except urllib.error.HTTPError as e:  # /dashboard/ would break the relative links: back to ../dashboard
+            assert e.code == 302 and e.headers["Location"] == "../dashboard"
+        st = json.loads(_get(f"http://127.0.0.1:{srv.port}/api/state")[2])
+        assert st["camera"]["links"] == {"live": "https://x.example/live/dashboard"}
+    finally:
+        srv.stop()

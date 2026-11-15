@@ -199,6 +199,22 @@ def test_local_ai_down_gemini_stands_in(scene):
         gem.close()
 
 
+@pytest.mark.parametrize("reply, status", [(GEM_YES, "verified"), (UNSURE, "needs_review")])
+def test_a_server_without_a_local_model_gemini_alone_decides(scene, reply, status):
+    """A CPU server (run.py --no-vlm): no "local AI could not run" note, one opinion, Gemini's verdict."""
+    inc, _, kfs = scene
+    gem = FakeGemini({"gemini-3.8-flash": reply})
+    try:
+        g = gemini(gem)
+        g.alone = True
+        v = SecondOpinionVerifier(None, g, VerifierConfig()).verify(kfs, inc)
+        assert v.status == status and v.decided_by == "gemini" and v.model == "gemini-3.8-flash"
+        assert [o["by"] for o in v.opinions] == ["gemini"] and "could not run" not in (v.error or "")
+        assert len(gem.requests) == 1 and "the only AI check" in g.describe()
+    finally:
+        gem.close()
+
+
 def test_gemini_down_the_local_verdict_stands(scene):
     inc, _, kfs = scene
     gem = FakeGemini({"gemini-3.8-flash": 500, "gemini-3.5-flash-lite": 503})
@@ -245,3 +261,44 @@ def test_no_key_no_gemini():
     assert GeminiVerifier.from_settings(GeminiConfig(api_key="env:VS_TEST_NO_SUCH_KEY"), VerifierConfig()) is None
     assert GeminiVerifier.from_settings(GeminiConfig(enabled=False, api_key="k"), VerifierConfig()) is None
     assert GeminiVerifier.from_settings(GeminiConfig(api_key="k"), VerifierConfig()) is not None
+
+
+HZ_NO = {"fire": "no", "smoke": "no", "fuel_leak": "no", "vehicle_overturned": "no", "tanker_or_hazmat": "no"}
+SEES_OVERTURNED = {**YES, "hazards": {**HZ_NO, "vehicle_overturned": "yes"}, "fire_or_smoke": True}
+
+
+@pytest.mark.parametrize("gem_reply,overturned,decided_by,smoke_flag", [
+    ({**GEM_YES, "hazards": HZ_NO}, "unsure", "both", False),  # Gemini sees no overturned car (accident.mp4, 14 Nov)
+    ({**GEM_YES, "hazards": {**HZ_NO, "vehicle_overturned": "yes"}}, "yes", "both", False),  # both see it
+    ({**GEM_NO, "hazards": HZ_NO}, "unsure", "", False),  # Gemini not sure there is an accident: the verdict stays
+    (GEM_YES, "yes", "both", False),  # Gemini's answer without hazards: the local answer about dangers stands
+    (503, "yes", "", True),  # Gemini unavailable: the local answer stands, and the report says it was not checked
+])
+def test_a_danger_the_local_ai_reports_is_checked_by_gemini(scene, gem_reply, overturned, decided_by, smoke_flag):
+    """Who is called depends on the dangers (community/safety.py): a "yes" from the small local model is asked again."""
+    inc, _, kfs = scene
+    gem = FakeGemini({"gemini-3.8-flash": gem_reply})
+    ollama, v2 = both(SEES_OVERTURNED, gem)
+    try:
+        v = v2.verify(kfs, inc)
+        assert v.status == "verified" and v.decided_by == decided_by and len(gem.requests) >= 1
+        assert v.result["hazards"]["vehicle_overturned"] == overturned
+        assert bool(v.result.get("fire_or_smoke")) is smoke_flag
+        assert [o["by"] for o in v.opinions] == ["local", "gemini"]
+        if gem_reply == 503:
+            assert "dangers were not double-checked" in v.error
+    finally:
+        ollama.close()
+        gem.close()
+
+
+def test_no_danger_reported_gemini_is_not_asked(scene):
+    inc, _, kfs = scene
+    gem = FakeGemini({"gemini-3.8-flash": GEM_YES})
+    ollama, v2 = both({**YES, "hazards": HZ_NO}, gem)
+    try:
+        v = v2.verify(kfs, inc)
+        assert v.status == "verified" and not gem.requests and v.result["hazards"] == HZ_NO
+    finally:
+        ollama.close()
+        gem.close()

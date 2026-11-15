@@ -9,6 +9,11 @@ What: a push (ntfy) "Help needed 350 m from you" with three buttons (Directions 
 position, What to do = the help page, Call 112) and a tap = the help page: where (map), what is visible (from the
 AI's structured answer; never images, never plates), the pre-written first-aid steps (texts.py), a call-112 button,
 and "on my way / on scene / I can't". The answers appear in the dashboard's case file.
+Safety first (safety.py): fire, smoke, a fuel leak, an overturned vehicle or a tanker -> nobody is called, the
+volunteers in range get "keep away" instead; serious injuries, moving traffic or a danger the AI could not rule out ->
+only the volunteers with a first-aid certificate. Only people who accepted the sign-up terms are ever called. After
+`max_going` "on my way" answers the others are told they need not come; a later look at the scene that finds a new
+danger (`incident.rechecked`, from the incident manager) sends a STOP to everyone who was called.
 """
 from __future__ import annotations
 
@@ -22,11 +27,11 @@ from urllib.parse import urlencode, urlparse
 import requests
 
 from ..config import CommunityConfig
-from . import texts
-from .volunteers import VolunteerRegistry, distance_m
+from . import safety, texts
+from .volunteers import VolunteerRegistry, accepted_terms, distance_m
 
 RESULT_FIELDS = ("incident_type", "incident_type_text", "injured_person_visible", "people_on_road", "fire_or_smoke",
-                 "lanes_blocked", "vehicles_involved", "severity")
+                 "lanes_blocked", "vehicles_involved", "severity", "hazards", "indicators")
 KIND_TO_TYPE = [("PERSON_DOWN", "other"), ("VANISHED_IN_ROAD", "two_wheeler_fall"), ("COLLISION", "vehicle_collision")]
 STATUSES = ("going", "arrived", "declined")
 WALK_MAX_M = 1500  # directions on foot up to here, by car beyond
@@ -85,6 +90,8 @@ class CommunityAlerter:
             self.results[iid] = r
             if e.get("status") == "verified":
                 self.alert(iid, source="ai")
+        elif t == "incident.rechecked":  # a later look at the scene, after people were called
+            self.recheck(e["incident_id"], e.get("result") or {})
 
     # ------------------------------------------------------------------ alerting
     def alert(self, iid: int, source: str = "ai") -> Optional[dict]:
@@ -107,6 +114,12 @@ class CommunityAlerter:
                                     key=lambda x: x[1])
         else:
             candidates = self.registry.near(self.lat, self.lng)
+        decision = safety.assess(result, self.cfg.hazard_unsure)
+        candidates = [(v, d) for v, d in candidates if accepted_terms(v)]  # 18+, own responsibility, own safety
+        if decision.level == "trained":  # serious, or a danger not ruled out: first-aid certificate holders only
+            candidates = [(v, d) for v, d in candidates if v.get("first_aid")]
+        elif decision.level == "hold" and not self.cfg.hold_notice:  # danger: nobody is called, nobody is told
+            candidates = []
         if self.demo:  # a demonstration: every run alerts (the limit protects real volunteers from a bad day)
             recipients = list(candidates)
         else:
@@ -121,23 +134,57 @@ class CommunityAlerter:
                             "radius_m": v.get("radius_m"), "first_aid": v.get("first_aid", False)}
                            for v, d in recipients],
             "responses": {}, "errors": [],
+            "safety": decision.to_dict(), "level": decision.level, "stopped": [], "enough_sent": False,
         }
         with self._lock:
             self.cases[token] = case
         for r in case["recipients"]:
-            self.pool.submit(self._send, case, self._alert_message(case, r))
+            msg = self._hold_message(case, r) if decision.level == "hold" else self._alert_message(case, r)
+            self.pool.submit(self._send, case, msg)
         self.emit({"type": "community.alerted", "ts": self.last_ts, "incident_id": iid, "source": source,
-                   "demo": self.demo, "counts": self.counts(case),
+                   "demo": self.demo, "counts": self.counts(case), "level": decision.level,
+                   "safety": decision.to_dict(),
                    "first_aid": sum(1 for r in case["recipients"] if r["first_aid"])})
         return case
+
+    def recheck(self, iid: int, result: dict) -> Optional[list[str]]:
+        """A later look at the scene. A new danger (a car caught fire) sends a STOP to everyone who was called."""
+        token = self.by_incident.get(iid)
+        case = self.cases.get(token) if token else None
+        if case is None or case["stopped"]:
+            return None
+        before = safety.SafetyDecision(case["level"], list(case["safety"].get("reasons", [])))
+        now = safety.assess({**case["result"], **{k: v for k, v in result.items() if v is not None}},
+                            self.cfg.hazard_unsure)
+        new = safety.became_dangerous(before, now)
+        if not new:
+            return None
+        why = safety.SafetyDecision("hold", new)
+        case["stopped"] = new
+        case["safety"] = {**now.to_dict(), "was": case["level"]}
+        for r in case["recipients"]:
+            lang = r["lang"]
+            msg = {"topic": r["topic"], "title": texts.t("stop_title", lang), "priority": 5,
+                   "message": texts.t("stop_body", lang, place=case["place"], why=why.text(lang)),
+                   "click": self.help_url(case["token"], lang, r["id"])}
+            if not self.cfg.dispatch_connected:
+                msg["actions"] = [{"action": "view", "label": texts.t("call", lang), "url": "tel:112"}]
+            self.pool.submit(self._send, case, msg)
+        self.emit({"type": "community.stopped", "ts": self.last_ts, "incident_id": iid, "reasons": new,
+                   "reasons_text": why.text("en"), "counts": self.counts(case)})
+        return new
 
     def _alert_message(self, case: dict, r: dict) -> dict:
         """The push: no emoji, the distance in the title, three buttons. A tap on it opens the help page."""
         lang = r["lang"]
         url = self.help_url(case["token"], lang, r["id"])
         away = f" {texts.t('away', lang, d=texts.distance_text(r['distance_m']))}" if r["distance_m"] is not None else ""
-        title = (f"[{texts.t('demo', lang)}] " if case["demo"] else "") + f"{texts.t('title', lang)}{away}"
+        head = texts.t("title_trained" if case["level"] == "trained" else "title", lang)
+        title = (f"[{texts.t('demo', lang)}] " if case["demo"] else "") + f"{head}{away}"
         body = f"{case['place']}. {texts.what_happened(case['result'], lang)} {texts.t('can_help', lang)}"
+        if case["safety"].get("reasons"):  # trained, or help with a caution (traffic still moving past)
+            why = safety.SafetyDecision(case["level"], case["safety"]["reasons"]).text(lang)
+            body = f"{case['place']}. {texts.what_happened(case['result'], lang)} {texts.t('caution', lang, why=why)}"
         actions = []
         if case["lat"] is not None:
             route = maps_links(case["lat"], case["lng"], r["distance_m"])["route_url"]
@@ -147,6 +194,18 @@ class CommunityAlerter:
             actions.append({"action": "view", "label": texts.t("call", lang), "url": "tel:112"})
         return {"topic": r["topic"], "title": title, "message": body, "priority": 5, "click": url,
                 "actions": actions[:3]}  # ntfy shows at most 3 buttons
+
+    def _hold_message(self, case: dict, r: dict) -> dict:
+        """Danger at the scene: nobody is called; the volunteers in range are told to keep away (no directions)."""
+        lang = r["lang"]
+        why = safety.SafetyDecision("hold", case["safety"].get("reasons", [])).text(lang)
+        title = (f"[{texts.t('demo', lang)}] " if case["demo"] else "") + texts.t("hold_title", lang)
+        msg = {"topic": r["topic"], "title": title, "priority": 4,
+               "message": texts.t("hold_body", lang, place=case["place"], why=why),
+               "click": self.help_url(case["token"], lang, r["id"])}
+        if not self.cfg.dispatch_connected:
+            msg["actions"] = [{"action": "view", "label": texts.t("call", lang), "url": "tel:112"}]
+        return msg
 
     def _send(self, case: dict, payload: dict) -> None:
         try:
@@ -163,9 +222,11 @@ class CommunityAlerter:
 
     # ------------------------------------------------------------------ the volunteers' side (web routes)
     def register(self, data: dict) -> dict:
+        if data.get("accept_terms") is not True:  # 18+, own responsibility, own safety first, 112 first
+            raise ValueError("to sign up, confirm that you are at least 18 and accept the terms")
         v = self.registry.register(data.get("lat"), data.get("lng"), data.get("radius_m"),
                                    bool(data.get("first_aid")), str(data.get("lang") or "ro"),
-                                   str(data.get("place") or ""))
+                                   str(data.get("place") or ""), terms=self.cfg.terms_version)
         host = urlparse(self.cfg.ntfy_url).netloc or "ntfy.sh"
         return {"topic": v["topic"], "token": v["token"], "radius_m": v["radius_m"], "lang": v["lang"],
                 "subscribe_url": f"{self.cfg.ntfy_url.rstrip('/')}/{v['topic']}", "app_url": f"ntfy://{host}/{v['topic']}"}
@@ -193,8 +254,23 @@ class CommunityAlerter:
                 return self.counts(case)
             case["responses"][str(who)[:40]] = status
             counts = self.counts(case)
+            enough = (status == "going" and not case["enough_sent"] and case["level"] != "hold"
+                      and not case["stopped"] and counts["going"] >= self.cfg.max_going > 0)
+            if enough:
+                case["enough_sent"] = True
         self.emit({"type": "community.response", "ts": self.last_ts, "incident_id": case["incident_id"],
                    "status": status, "counts": counts})
+        if enough:  # no crowd at the scene: the others need not come
+            busy = {w for w, st in case["responses"].items() if st in ("going", "arrived")}
+            others = [r for r in case["recipients"] if r["id"] not in busy]
+            for r in others:
+                lang = r["lang"]
+                self.pool.submit(self._send, case, {
+                    "topic": r["topic"], "title": texts.t("enough_title", lang), "priority": 3,
+                    "message": texts.t("enough_body", lang, place=case["place"], n=counts["going"]),
+                    "click": self.help_url(case["token"], lang, r["id"])})
+            self.emit({"type": "community.enough", "ts": self.last_ts, "incident_id": case["incident_id"],
+                       "told": len(others), "counts": counts})
         return counts
 
     def help_info(self, token: str, lang: str = "ro", vid: str = "") -> Optional[dict]:
@@ -219,9 +295,16 @@ class CommunityAlerter:
                 "distance_text": texts.distance_text(dist) if dist is not None else "",
                 "inside_radius": (dist <= me["radius_m"]) if dist is not None and me.get("radius_m") else None,
                 "what": texts.what_happened(r, lang), "ai_description": r.get("description") or "",
-                "steps": texts.steps(r, lang, self.cfg.dispatch_connected),
+                "steps": (texts.hold_steps(lang) if case["level"] == "hold" or case["stopped"]
+                          else texts.steps(r, lang, self.cfg.dispatch_connected)),
                 "dispatch_connected": self.cfg.dispatch_connected, "call_text": call_text,
-                "counts": self.counts(case), "lang": lang}
+                "counts": self.counts(case), "lang": lang,
+                # safety: the level this case was sent at, why, a STOP, and whether enough people are on the way
+                "level": case["level"],
+                "level_reasons": safety.SafetyDecision(case["level"], case["safety"].get("reasons", [])).text(lang)
+                if not case["stopped"] else "",
+                "stopped": safety.SafetyDecision("hold", case["stopped"]).text(lang) if case["stopped"] else "",
+                "enough": bool(case["enough_sent"]), "max_going": self.cfg.max_going}
 
     @staticmethod
     def counts(case: dict) -> dict:

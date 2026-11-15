@@ -153,7 +153,7 @@ if ! command -v caddy >/dev/null; then
   apt-get update -q && apt-get install -y -q caddy
 fi
 # the volunteers' pushes link to this address
-[ -n "$(env_get VS_PUBLIC_URL)" ] || env_set VS_PUBLIC_URL "https://$DOMAIN"
+[ -n "$(env_get VS_PUBLIC_URL)" ] || env_set VS_PUBLIC_URL "https://${DOMAIN%%,*}"
 chown vs:vs .env
 systemctl enable caddy >/dev/null 2>&1 || true
 systemctl start caddy >/dev/null 2>&1 || true

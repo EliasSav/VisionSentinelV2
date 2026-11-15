@@ -27,6 +27,13 @@ FLAGS = [  # (result field, sentence)
     ("lanes_blocked", {"ro": "Benzi blocate.", "en": "Lanes are blocked."}),
 ]
 
+HAZARD_SEEN = {  # what the AI saw that makes the scene dangerous (besides smoke / fire, in FLAGS)
+    "fuel_leak": {"ro": "Se scurge combustibil sau alt lichid.", "en": "Fuel or another liquid is leaking."},
+    "vehicle_overturned": {"ro": "Un vehicul e răsturnat.", "en": "A vehicle is overturned."},
+    "tanker_or_hazmat": {"ro": "E implicată o cisternă sau un vehicul cu mărfuri periculoase.",
+                         "en": "A tanker or a vehicle with dangerous goods is involved."},
+}
+
 SAFETY = {
     "ro": "Siguranța ta e pe primul loc: nu intra în trafic. Dacă ești cu mașina, oprește în siguranță, pornește "
           "avariile, pune vesta reflectorizantă și triunghiul.",
@@ -72,6 +79,23 @@ UI = {
     "route": {"ro": "Traseu", "en": "Directions"},
     "what_to_do": {"ro": "Ce să fac", "en": "What to do"},
     "call": {"ro": "Sună la 112", "en": "Call 112"},
+    # safety levels (safety.py)
+    "title_trained": {"ro": "Prim ajutor necesar", "en": "First-aid help needed"},
+    "caution": {"ro": "Atenție: {why}. Privește întâi de la distanță și nu intra pe carosabil.",
+                "en": "Caution: {why}. Look from a safe distance first and stay off the road."},
+    "hold_title": {"ro": "Accident lângă tine: nu te apropia", "en": "Accident near you: do not go there"},
+    "hold_body": {"ro": "{place}. Pericol: {why}. Nu chemăm pe nimeni la fața locului. Dacă ești deja aproape și în "
+                        "siguranță, sună la 112 și ține-i pe ceilalți departe.",
+                  "en": "{place}. Danger: {why}. Nobody is being called to the scene. If you are already nearby and "
+                        "safe, call 112 and keep others away."},
+    "stop_title": {"ro": "STOP: nu te apropia", "en": "STOP: do not go near"},
+    "stop_body": {"ro": "{place}. Situația s-a schimbat: {why}. Nu te apropia; dacă ești acolo, îndepărtează-te și "
+                        "ține-i pe ceilalți departe. Sună la 112.",
+                  "en": "{place}. The situation has changed: {why}. Do not go near; if you are there, move away and "
+                        "keep others away. Call 112."},
+    "enough_title": {"ro": "Sunt destui oameni pe drum", "en": "Enough people are on the way"},
+    "enough_body": {"ro": "{place}: {n} voluntari merg deja acolo. Nu mai e nevoie să vii, mulțumim!",
+                    "en": "{place}: {n} volunteers are already on their way. You do not need to come, thank you!"},
     "test_title": {"ro": "VisionSentinel: notificare de test", "en": "VisionSentinel: test notification"},
     "test": {"ro": "Ești înscris ca voluntar. Așa vei fi anunțat dacă are loc un accident aproape de tine.",
              "en": "You are signed up as a volunteer. This is how you will be told about an accident near you."},
@@ -88,7 +112,14 @@ def what_happened(result: dict, lang: str) -> str:
     lang = "en" if lang == "en" else "ro"
     kind = result.get("incident_type") or "other"
     parts = [WHAT.get(kind, WHAT["other"])[lang]]
-    parts += [text[lang] for field, text in FLAGS if result.get(field)]
+    hz = dict(result["hazards"]) if isinstance(result.get("hazards"), dict) else {}
+    if kind == "two_wheeler_fall":  # a fallen bicycle lies on its side: not an "overturned vehicle" (safety.py too)
+        hz.pop("vehicle_overturned", None)
+    # with `hazards` (checked by both AIs when the local one saw a danger) they decide; older answers: the flag
+    fire = (hz.get("fire") == "yes" or hz.get("smoke") == "yes") if hz else bool(result.get("fire_or_smoke"))
+    seen = dict(result, fire_or_smoke=fire)
+    parts += [text[lang] for field, text in FLAGS if seen.get(field)]
+    parts += [HAZARD_SEEN[k][lang] for k in HAZARD_SEEN if hz.get(k) == "yes"]
     return " ".join(parts)
 
 
@@ -105,6 +136,23 @@ def steps(result: dict, lang: str, dispatch_connected: bool) -> list[str]:
     if kind in ("vehicle_collision", "single_vehicle") and not result.get("fire_or_smoke"):
         out.append(EXTRA["vehicles"][lang])
     return out
+
+
+HOLD_STEPS = {  # a dangerous scene (fire, smoke, a leak, an overturned vehicle, a tanker): stay out of it
+    "ro": ["Nu te apropia de vehicule și nu încerca să scoți pe cineva dintr-un vehicul care arde sau fumegă.",
+           "Sună la 112: spune locul, ce vezi (foc, fum, scurgeri, un vehicul răsturnat) și câți oameni sunt implicați.",
+           "Ține-i pe ceilalți departe și lasă drumul liber pentru pompieri și ambulanță.",
+           "Dacă ești pe drum, oprește departe, în siguranță, cu avariile pornite."],
+    "en": ["Do not go near the vehicles and do not try to pull anyone out of a burning or smoking vehicle.",
+           "Call 112: say where, what you see (fire, smoke, a leak, an overturned vehicle) and how many people are "
+           "involved.",
+           "Keep others away and leave the road clear for the fire brigade and the ambulance.",
+           "If you are driving, stop far away, somewhere safe, with the hazard lights on."],
+}
+
+
+def hold_steps(lang: str) -> list[str]:
+    return list(HOLD_STEPS["en" if lang == "en" else "ro"])
 
 
 def distance_text(d_m: float) -> str:

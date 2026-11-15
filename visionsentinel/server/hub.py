@@ -21,7 +21,8 @@ import numpy as np
 
 class LiveHub:
     def __init__(self, camera: dict, max_events: int = 400, stream_width: int = 1280, stream_fps: float = 15.0,
-                 raw_fps: float = 25.0, raw_max_width: int = 1920, raw_quality: int = 88):
+                 raw_fps: float = 25.0, raw_max_width: int = 1920, raw_quality: int = 88,
+                 remote_max_width: int = 0, remote_quality: int = 0, remote_fps: float = 0.0):
         self.camera = camera
         self.lock = threading.Lock()
         # MJPEG fallback: the frame with the overlay baked in
@@ -43,6 +44,15 @@ class LiveHub:
         self.raw_quality = raw_quality
         self._raw_last_t = 0.0
         self._raw_seen = 0.0  # last time a browser asked for a crisp frame
+        # browsers that come through the public proxy (the cloud server, X-Forwarded-For): a lighter picture at a
+        # lower rate, so a laptop behind an ssh tunnel does not push full frames up its own internet line.
+        # 0 = the same as local viewers.
+        self.remote_max_width = remote_max_width
+        self.remote_quality = remote_quality
+        self.remote_min_dt = 1.0 / remote_fps if remote_fps > 0 else 0.0
+        self._raw_times: dict[int, float] = {}  # frame id -> when it was published (the remote rate limit)
+        self._remote_encoded: tuple[int, bytes] = (-1, b"")
+        self._remote_encode_lock = threading.Lock()
         # events and state
         self.events: deque[dict] = deque(maxlen=max_events)
         self.subscribers: list[queue.Queue] = []
@@ -69,6 +79,10 @@ class LiveHub:
         with self.raw_cond:
             self.raw_id += 1
             self._raw = (self.raw_id, {**overlay, "id": self.raw_id}, jpeg, image)
+            self._raw_times[self.raw_id] = now
+            if len(self._raw_times) > 300:
+                for k in sorted(self._raw_times)[:-200]:
+                    del self._raw_times[k]
             self.raw_cond.notify_all()
 
     def publish_frame(self, img: np.ndarray) -> None:
@@ -110,6 +124,10 @@ class LiveHub:
 
     def _apply(self, e: dict) -> None:
         t = e["type"]
+        if t == "stream.down":  # a live camera stopped delivering: the page says so instead of a frozen picture
+            self.camera["stream_down"] = {"reason": e.get("reason", ""), "wall": e.get("wall")}
+        elif t == "stream.reconnected":
+            self.camera.pop("stream_down", None)
         if t in ("incident.created", "incident.confirmed", "incident.expired"):
             inc = dict(e["incident"])
             prev = self.incidents.get(inc["id"], {})
@@ -132,9 +150,13 @@ class LiveHub:
         elif t.startswith("community.") and e.get("incident_id") in self.incidents:
             c = self.incidents[e["incident_id"]].setdefault("community", {})
             c["counts"] = e.get("counts") or c.get("counts")
-            for k in ("demo", "source", "first_aid"):
+            for k in ("demo", "source", "first_aid", "level", "safety"):
                 if k in e:
                     c[k] = e[k]
+            if t == "community.stopped":
+                c["stopped"] = e.get("reasons_text") or "a new danger"
+            elif t == "community.enough":
+                c["enough"] = True
 
     def history(self) -> dict:
         """The long-term history (Tiger Data), when the run keeps one (run.py sets history_provider)."""
@@ -181,10 +203,17 @@ class LiveHub:
                 self.frame_cond.wait(timeout=timeout)
             return self.frame_id, self.frame_jpeg
 
-    def wait_raw(self, after: int, timeout: float = 2.0) -> Optional[bytes]:
+    def wait_raw(self, after: int, timeout: float = 2.0, remote: bool = False) -> Optional[bytes]:
         """Waits for a crisp frame newer than `after`. Returns the packet
-        [4-byte big-endian JSON length][overlay JSON][JPEG], or None on timeout."""
+        [4-byte big-endian JSON length][overlay JSON][JPEG], or None on timeout.
+        `remote` (a browser behind the public proxy): at most remote_fps frames a second, encoded lighter."""
         self._raw_seen = time.time()
+        if remote and self.remote_min_dt > 0 and after > 0:
+            sent = self._raw_times.get(after)  # the browser asks again right after it got frame `after`
+            if sent is not None:
+                gap = self.remote_min_dt - (time.perf_counter() - sent)
+                if gap > 0:
+                    time.sleep(min(gap, timeout))
         with self.raw_cond:
             if self._raw is None or self._raw[0] <= after:
                 self.raw_cond.wait(timeout=timeout)
@@ -192,10 +221,12 @@ class LiveHub:
         if item is None or item[0] <= after:
             return None
         rid, overlay, jpeg, image = item
-        if jpeg is None:
+        if remote and (self.remote_max_width or self.remote_quality):
+            jpeg = self._encode_remote(rid, image, jpeg)
+        elif jpeg is None:
             jpeg = self._encode(rid, image)
-            if jpeg is None:
-                return None
+        if jpeg is None:
+            return None
         head = json.dumps(overlay, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         return struct.pack(">I", len(head)) + head + jpeg
 
@@ -213,6 +244,25 @@ class LiveHub:
                 return None
             self._raw_encoded = (rid, buf.tobytes())
             return self._raw_encoded[1]
+
+    def _encode_remote(self, rid: int, image: Optional[np.ndarray], jpeg: Optional[bytes]) -> Optional[bytes]:
+        """The lighter picture for browsers behind the public proxy; once per frame for all of them."""
+        with self._remote_encode_lock:
+            if self._remote_encoded[0] == rid:
+                return self._remote_encoded[1]
+            if image is None and jpeg is not None:
+                image = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+            if image is None:
+                return None
+            h, w = image.shape[:2]
+            width = self.remote_max_width or self.raw_max_width
+            if w > width:
+                image = cv2.resize(image, (width, int(round(h * width / w))), interpolation=cv2.INTER_AREA)
+            ok, buf = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, self.remote_quality or self.raw_quality])
+            if not ok:
+                return None
+            self._remote_encoded = (rid, buf.tobytes())
+            return self._remote_encoded[1]
 
     def start_run(self) -> bool:
         """Start pressed on the main page or the dashboard. True if a run was waiting for it (--wait-start)."""

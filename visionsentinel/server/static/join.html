@@ -7,7 +7,7 @@
 <style>
   /* Full screen for a projector: the team's dark template, the code itself on a white tile (phones read dark-on-light
      codes best), readable from the back of the room. */
-  :root { --bg: #0d1214; --card: #151d20; --text: #e9f0f3; --muted: #8d9eac; --line: #232c2f; --accent: #b9d89e; --amber: #f0c46e;
+  :root { --bg: #0d1214; --card: #151d20; --text: #e9f0f3; --muted: #8d9eac; --line: #232c2f; --accent: #ff8d35; --amber: #f0c46e;
           --sans: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; --mono: Consolas, "SF Mono", Menlo, monospace; }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -19,6 +19,7 @@
   .qr img { width: min(66vh, 40vw); height: auto; aspect-ratio: 1; image-rendering: pixelated; display: block;
             background: #fff; border-radius: 16px; }
   .url { font: 600 clamp(14px, 1.6vw, 26px)/1.2 var(--mono); word-break: break-all; text-align: center; max-width: min(66vh, 40vw); }
+  .url:empty { display: none; }
   .eyebrow { font-size: clamp(12px, 1vw, 16px); font-weight: 700; letter-spacing: .14em; color: var(--muted); margin: 0 0 12px; }
   h1 { font-size: clamp(28px, min(4vw, 7vh), 76px); line-height: 1.04; letter-spacing: -.02em; margin: 0; font-weight: 700; }
   .en { color: var(--muted); font-weight: 500; }
@@ -79,7 +80,7 @@ async function refresh() {
   try {
     const c = await (await fetch("/api/community", { cache: "no-store" })).json();
     if (c.enabled === false) { document.getElementById("url").textContent = "Community alerts are off in this run"; return; }
-    document.getElementById("url").textContent = (c.volunteer_url || "").replace(/^https?:\/\//, "");
+    document.getElementById("url").textContent = "";  // the address under the code: not shown (user, 15 Nov)
     document.getElementById("demo").classList.toggle("hidden", !c.demo);
     document.getElementById("wifi").classList.toggle("hidden", !privateHost(c.volunteer_url));
     const n = c.volunteers ?? 0, box = document.getElementById("count");

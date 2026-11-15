@@ -41,9 +41,13 @@
       <div class="radii" id="radii"></div>
     </div>
 
-    <div class="card">
+    <div class="card" id="termsCard">
+      <h2 data-t="termsTitle"></h2>
+      <ul class="dots" id="termsList"></ul>
+      <label class="opt must"><input type="checkbox" id="terms"><span data-t="termsAccept"></span></label>
       <label class="opt"><input type="checkbox" id="firstAid"><span data-t="firstAid"></span></label>
-      <label class="opt"><input type="checkbox" id="consent"><span data-t="consent"></span></label>
+      <p class="muted opt-note" data-t="firstAidNote"></p>
+      <label class="opt must"><input type="checkbox" id="consent"><span data-t="consent"></span></label>
     </div>
 
     <button class="big primary" id="submit" data-t="submit"></button>
@@ -64,7 +68,11 @@
       <h2 data-t="step2"></h2>
       <a class="big primary" id="appLink" data-t="openApp"></a>
       <p class="muted" data-t="orType"></p>
-      <code class="topic" id="topic"></code>
+      <div class="topic-row">
+        <code class="topic" id="topic"></code>
+        <button class="copy" type="button" id="copyBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span data-t="copy"></span></button>
+      </div>
+      <p class="muted" id="copyNote"></p>
       <p class="muted"><span data-t="orBrowser"></span> <a id="webLink" target="_blank" rel="noopener"></a></p>
     </div>
     <div class="card">
@@ -89,9 +97,19 @@ const T = {
     useLocation: "Folosește locația mea", pick: "Sau alege un loc…", nearCam: "Lângă cameră", other: "Alt loc (coordonate)",
     center: "Timișoara (centru)", mine: "Locația mea", onMap: "Locul ales pe hartă",
     geoNote: "Păstrăm doar o locație aproximativă (~100 m).", geoFail: "Locația nu e disponibilă: atinge harta sau alege din listă.",
-    radius: "2. Cât de departe ai merge?", firstAid: "Am curs de prim ajutor",
+    radius: "2. Cât de departe ai merge?",
+    termsTitle: "3. Siguranța ta și responsabilitatea",
+    termsItems: ["Participi voluntar și pe propria răspundere. Nu ești obligat să mergi la nicio alertă.",
+                 "Siguranța ta e pe primul loc: nu intri în trafic și nu te apropii de foc, fum, scurgeri sau vehicule răsturnate.",
+                 "Suni întâi la 112 și urmezi indicațiile dispecerului.",
+                 "Aplicația nu dă sfaturi medicale: doar pașii standard de prim ajutor, scriși dinainte.",
+                 "La accidentele periculoase nu cheamă pe nimeni; la cele grave, doar voluntarii cu curs de prim ajutor."],
+    termsAccept: "Am cel puțin 18 ani și accept condițiile de mai sus, pe propria răspundere.",
+    firstAid: "Am un certificat de prim ajutor valabil (curs absolvit)",
+    firstAidNote: "Doar cei care bifează primesc și alertele pentru cazurile grave (răniți grav, trafic pe lângă accident).",
     consent: "Sunt de acord ca locația mea aproximativă să fie păstrată pe acest server doar pentru alerte. Mă pot dezabona oricând.",
-    submit: "Înscrie-mă", needConsent: "Bifează acordul ca să te poți înscrie.", needPlace: "Atinge harta ca să alegi locul.",
+    submit: "Înscrie-mă", needConsent: "Bifează acordul pentru locație ca să te poți înscrie.",
+    needTerms: "Ca să te înscrii, confirmă că ai cel puțin 18 ani și accepți condițiile.", needPlace: "Atinge harta ca să alegi locul.",
     you: "Tu", camera: "Camera",
     noPoint: (cam) => cam ? `Pătratul negru e camera (${cam}). Atinge harta ca să vezi dacă e în zona ta.` : "Atinge harta ca să alegi locul.",
     inside: (cam, d) => `Camera <b>${cam}</b> e la <b>${d}</b> de tine: e în raza ta, vei primi alerte de la ea.`,
@@ -101,6 +119,7 @@ const T = {
     doneTitle: "Ești înscris", step1: "1. Instalează aplicația gratuită ntfy", getApp: "Android sau iPhone: deschide pagina de descărcare",
     step2: "2. Abonează-te la canalul tău privat", openApp: "Deschide în aplicația ntfy",
     orType: "Sau, în aplicație: + (Subscribe) și scrie numele canalului:", orBrowser: "Fără aplicație, în browser:",
+    copy: "Copiază", copied: "Copiat", copyFail: "Numele e selectat: ține apăsat pe el și alege Copiază.",
     step3: "3. Verifică", test: "Trimite-mi o notificare de test", testOk: "Trimisă. Ar trebui să apară pe telefon în câteva secunde.",
     testErr: "Nu s-a putut trimite: ", leave: "Dezabonează-mă", left: "Te-ai dezabonat. Mulțumim!"
   },
@@ -113,9 +132,19 @@ const T = {
     useLocation: "Use my location", pick: "Or pick a place…", nearCam: "Near the camera", other: "Another place (coordinates)",
     center: "Timișoara (centre)", mine: "My location", onMap: "The place picked on the map",
     geoNote: "Only an approximate location (~100 m) is kept.", geoFail: "Location not available: tap the map or pick from the list.",
-    radius: "2. How far would you go?", firstAid: "I have first-aid training",
+    radius: "2. How far would you go?",
+    termsTitle: "3. Your safety and your responsibility",
+    termsItems: ["You take part voluntarily and on your own responsibility. You never have to answer an alert.",
+                 "Your own safety comes first: do not step into traffic, do not go near fire, smoke, leaks or overturned vehicles.",
+                 "Call 112 first and follow the dispatcher.",
+                 "The app gives no medical advice: only standard first-aid steps, written in advance.",
+                 "It calls nobody to dangerous scenes, and only volunteers with first-aid training to serious ones."],
+    termsAccept: "I am at least 18 and accept the terms above, on my own responsibility.",
+    firstAid: "I hold a valid first-aid certificate (a completed course)",
+    firstAidNote: "Only those who tick this also get the alerts for serious cases (badly injured people, traffic still moving past).",
     consent: "I agree that my approximate location is kept on this server, only for these alerts. I can unsubscribe at any time.",
-    submit: "Sign me up", needConsent: "Tick the consent box to sign up.", needPlace: "Tap the map to pick your place.",
+    submit: "Sign me up", needConsent: "Tick the location consent to sign up.",
+    needTerms: "To sign up, confirm that you are at least 18 and accept the terms.", needPlace: "Tap the map to pick your place.",
     you: "You", camera: "Camera",
     noPoint: (cam) => cam ? `The black square is the camera (${cam}). Tap the map to see whether it is in your area.` : "Tap the map to pick your place.",
     inside: (cam, d) => `The camera <b>${cam}</b> is <b>${d}</b> from you: inside your radius, you will get its alerts.`,
@@ -125,6 +154,7 @@ const T = {
     doneTitle: "You are signed up", step1: "1. Install the free ntfy app", getApp: "Android or iPhone: open the download page",
     step2: "2. Subscribe to your private channel", openApp: "Open in the ntfy app",
     orType: "Or, in the app: + (Subscribe) and type the channel name:", orBrowser: "Without the app, in a browser:",
+    copy: "Copy", copied: "Copied", copyFail: "The name is selected: long-press it and choose Copy.",
     step3: "3. Check", test: "Send me a test notification", testOk: "Sent. It should appear on your phone in a few seconds.",
     testErr: "Could not send it: ", leave: "Unsubscribe me", left: "You are unsubscribed. Thank you!"
   }
@@ -173,6 +203,7 @@ function render() {
   document.documentElement.lang = lang;
   document.querySelectorAll("[data-t]").forEach((el) => { const v = T[lang][el.dataset.t]; if (typeof v === "string") el.textContent = v; });
   document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+  $("termsList").innerHTML = T[lang].termsItems.map((x) => `<li>${esc(x)}</li>`).join("");
   fillPlaces();
   drawMap(false);
   if (reg) showDone();
@@ -204,6 +235,27 @@ async function post(url, body) {
   if (!r.ok || !j.ok) throw new Error(j.error || r.status);
   return j;
 }
+// Copy the channel name. The clipboard API only exists on HTTPS (or localhost); on the laptop's Wi-Fi address
+// (plain http) the old copy command does it, and if even that is refused the name is selected for a long-press.
+async function copyText(text, forceFallback = false) {
+  try {
+    if (!forceFallback && navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+  } catch (_) { /* fall back below */ }
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.setAttribute("readonly", "");
+  Object.assign(ta.style, { position: "fixed", top: "0", left: "0", opacity: "0", fontSize: "16px" });
+  document.body.appendChild(ta);
+  ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
+  ta.remove();
+  return ok;
+}
+function selectTopic() {
+  const range = document.createRange(); range.selectNodeContents($("topic"));
+  const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+}
+
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("button"); if (!b) return;
   if (b.dataset.lang) { lang = b.dataset.lang; store.set("vsLang", lang); render(); }
@@ -214,15 +266,24 @@ document.addEventListener("click", async (ev) => {
     $("error").textContent = "";
     const where = chosen();
     if (!where) { $("error").textContent = T[lang].needPlace; return; }
+    if (!$("terms").checked) { $("error").textContent = T[lang].needTerms; $("termsCard").scrollIntoView({ block: "center" }); return; }
     if (!$("consent").checked) { $("error").textContent = T[lang].needConsent; return; }
     b.disabled = true;
     try {
-      reg = await post("/api/volunteers", { ...where, radius_m: radius(), first_aid: $("firstAid").checked, lang });
+      reg = await post("/api/volunteers", { ...where, radius_m: radius(), first_aid: $("firstAid").checked,
+                                            accept_terms: true, lang });
       reg.zone = hasCam() ? zoneLine() : "";
       store.set("vsVolunteer", JSON.stringify(reg));
       showDone();
     } catch (e) { $("error").textContent = String(e.message || e); }
     b.disabled = false;
+  } else if (b.id === "copyBtn") {
+    const ok = await copyText(reg.topic);
+    $("copyNote").textContent = ok ? "" : T[lang].copyFail;
+    if (!ok) selectTopic();
+    b.classList.toggle("done", ok);
+    b.querySelector("span").textContent = ok ? T[lang].copied : T[lang].copy;
+    if (ok) setTimeout(() => { b.classList.remove("done"); b.querySelector("span").textContent = T[lang].copy; }, 2000);
   } else if (b.id === "testBtn") {
     try { await post("/api/volunteers/test", { token: reg.token }); $("testNote").textContent = T[lang].testOk; $("testNote").className = "ok"; }
     catch (e) { $("testNote").textContent = T[lang].testErr + (e.message || e); $("testNote").className = "err"; }

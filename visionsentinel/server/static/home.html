@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VisionSentinel</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36' fill='none'%3E%3Cpath d='m18 3 14 8v14l-14 8-14-8V11Z' stroke='%23b0dc87' stroke-width='2.4'/%3E%3Cpath d='m10 13 8 12 8-12M14 13l4 6 4-6' stroke='%23b0dc87' stroke-width='2.6'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36' fill='none'%3E%3Cpath d='m18 3 14 8v14l-14 8-14-8V11Z' stroke='%23ff892f' stroke-width='2.4'/%3E%3Cpath d='m10 13 8 12 8-12M14 13l4 6 4-6' stroke='%23ff892f' stroke-width='2.6'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/style.css">
   <style>
     /* The main page, for the presentation: what VisionSentinel does, its live status, the volunteer QR code, and the
@@ -16,17 +16,17 @@
     .hero h1 { font-size: clamp(34px, min(4.4vw, 7.4vh), 84px); line-height: 1.03; letter-spacing: -.035em; font-weight: 500; max-width: 13em; }
     .hero h1 em { font-style: normal; color: var(--accent); }
     .lead { font-size: clamp(15px, min(1.25vw, 2.2vh), 22px); line-height: 1.5; color: var(--muted); max-width: 40em; margin-top: clamp(12px, 2.2vh, 24px); }
-    .status { display: flex; align-items: center; gap: 14px; margin-top: clamp(16px, 3vh, 34px); padding: 16px 18px; border: 1px solid #26402f;
-              border-radius: 14px; background: #14211b; max-width: 44em; }
+    .status { display: flex; align-items: center; gap: 14px; margin-top: clamp(16px, 3vh, 34px); padding: 16px 18px; border: 1px solid #3a322c;
+              border-radius: 14px; background: #1e1a17; max-width: 44em; }
     .status:has(.dot.amber) { background: #211a10; border-color: #4a3a1c; }
     .status:has(.dot.red) { background: #251916; border-color: #5c2f27; }
     .status:has(.dot:not(.green):not(.amber):not(.red)) { background: var(--panel); border-color: var(--line); }
     .status .dot { width: 10px; height: 10px; }
-    .status .dot.green { box-shadow: 0 0 0 5px #9cdda71f; } .status .dot.red { box-shadow: 0 0 0 5px #fb8d7926; } .status .dot.amber { box-shadow: 0 0 0 5px #f6c16b22; }
+    .status .dot.green { box-shadow: 0 0 0 5px #ff8d361f; } .status .dot.red { box-shadow: 0 0 0 5px #fb8d7926; } .status .dot.amber { box-shadow: 0 0 0 5px #f6c16b22; }
     .status strong { display: block; font-size: clamp(14px, min(1.05vw, 1.9vh), 18px); font-weight: 600; }
     .status small { display: block; color: var(--muted); font-size: clamp(11px, min(.8vw, 1.5vh), 14px); margin-top: 2px; }
     .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: clamp(14px, 2.6vh, 28px); }
-    .cta { display: inline-flex; align-items: center; gap: 12px; background: #b9d89e; color: #13241b; font-weight: 650;
+    .cta { display: inline-flex; align-items: center; gap: 12px; background: #ff8d35; color: #201b17; font-weight: 650;
            font-size: clamp(15px, min(1.15vw, 2vh), 20px); padding: clamp(12px, 1.8vh, 18px) clamp(20px, 2vw, 30px); border-radius: 12px; }
     .cta:hover { filter: brightness(1.06); }
     .cta svg { width: 1.1em; height: 1.1em; stroke-width: 2; }
@@ -38,6 +38,7 @@
     .ghost { display: inline-flex; align-items: center; border: 1px solid var(--line-strong); background: var(--panel); color: var(--text); border-radius: 12px;
              font-size: clamp(13px, min(1vw, 1.8vh), 17px); padding: clamp(12px, 1.8vh, 18px) clamp(16px, 1.6vw, 24px); }
     .ghost:hover { border-color: var(--muted); }
+    .ghost[hidden], .top .nav a[hidden] { display: none; }
     .steps { list-style: none; padding: 0; margin: clamp(20px, 4vh, 48px) 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
              gap: 10px; }
     .steps li { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: clamp(12px, 2vh, 22px) clamp(12px, 1.2vw, 20px); }
@@ -52,6 +53,7 @@
     .qr-card img { width: 100%; height: auto; aspect-ratio: 1; image-rendering: pixelated; display: block; margin: clamp(6px, 1.3vh, 16px) 0 clamp(6px, 1vh, 12px);
                    background: #fff; border-radius: 14px; }
     .qr-url { font: 600 clamp(12px, min(1vw, 1.8vh), 17px)/1.3 var(--mono); word-break: break-all; }
+    .qr-url:empty { display: none; }
     .qr-count { display: flex; align-items: baseline; justify-content: center; gap: 12px; width: 100%; margin-top: clamp(8px, 1.6vh, 16px);
                 padding-top: clamp(8px, 1.6vh, 16px); border-top: 1px solid var(--line); }
     .qr-count strong { font-size: clamp(36px, min(3.6vw, 6.4vh), 64px); line-height: 1; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -85,6 +87,7 @@
     <nav class="nav" aria-label="Pages">
       <a href="/" class="selected"><svg viewBox="0 0 24 24"><path d="m3 11 9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/></svg>Home</a>
       <a href="/dashboard"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="2"/><circle cx="12" cy="11.5" r="3"/><path d="M8 21h8"/></svg>Live detection</a>
+      <a href="#" id="navLive" class="nav-other" hidden><i class="live-dot"></i>Live camera</a>
     </nav>
     <div class="top-tools">
       <span class="link"><i class="dot" id="linkDot"></i><span id="linkText">connecting</span></span>
@@ -107,13 +110,14 @@
       <div class="actions">
         <button class="cta start" type="button" id="startBtn" hidden><svg viewBox="0 0 24 24"><path d="M7 5v14l11-7Z"/></svg> Start the demo</button>
         <a class="cta" href="/dashboard" id="openBtn">Open live detection <svg viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
+        <a class="ghost" href="#" id="liveBtn" hidden><i class="live-dot"></i>&nbsp;Live camera</a>
         <a class="ghost" href="/join" target="_blank" rel="noopener">QR code full screen</a>
       </div>
 
       <ol class="steps">
-        <li><b>01 · WATCH</b><strong>Every road user</strong><span>Traffic cameras; cars, two-wheelers and pedestrians detected and tracked on the GPU.</span></li>
+        <li><b>01 · WATCH</b><strong>Every road user</strong><span id="stepWatch">Traffic cameras; cars, two-wheelers and pedestrians detected and tracked on the GPU.</span></li>
         <li><b>02 · DETECT</b><strong>Impact, fall, sudden stop</strong><span>Motion rules spot what an accident looks like and confirm it within seconds.</span></li>
-        <li><b>03 · VERIFY</b><strong>A second look by AI</strong><span>A local vision AI checks the clearest frames; Gemini adds an opinion when it is unsure.</span></li>
+        <li><b>03 · VERIFY</b><strong>A second look by AI</strong><span id="stepVerify">A local vision AI checks the clearest frames; Gemini adds an opinion when it is unsure.</span></li>
         <li><b>04 · HELP</b><strong>Report and volunteers</strong><span>A report with the clip goes out, and people nearby get the way there and what to do.</span></li>
       </ol>
     </section>
@@ -141,7 +145,7 @@ async function refreshCommunity() {
       $("qrUrl").textContent = "Community alerts are off in this run"; $("qr").classList.add("hidden"); return;
     }
     $("qr").classList.remove("hidden");
-    $("qrUrl").textContent = (c.volunteer_url || "").replace(/^https?:\/\//, "");
+    $("qrUrl").textContent = "";  // the address under the code: not shown (user, 15 Nov)
     $("qrDemo").classList.toggle("hidden", !c.demo);
     $("qrWifi").classList.toggle("hidden", !privateHost(c.volunteer_url));
     const n = c.volunteers ?? 0;
@@ -157,7 +161,6 @@ async function refreshStatus() {
     const s = await (await fetch("/api/state", { cache: "no-store" })).json();
     const cam = s.camera || {}, st = s.stats || {}, now = st.ts ?? 0;
     const live = cam.source === "live";
-    const where = live ? `LIVE · ${cam.name || "Camera"}` : `TEST CLIP · ${cam.clip || cam.name || "video"}`;
     const recent = (s.incidents || []).filter((i) => i.state === "confirmed" && i.verification !== "rejected" && now - i.impact_ts < 120);
     const inc = recent[0];
     let dot = "green", title;
@@ -167,10 +170,15 @@ async function refreshStatus() {
     else if (inc) { dot = "amber"; title = `Possible accident #${inc.id} · ${inc.verification === "needs_review" ? "the AI is not sure" : "the AI is checking"}`; }
     else if (s.finished) { dot = ""; title = "The clip has ended · results stay on the dashboard"; }
     else title = `All clear · ${st.tracks ?? 0} road user${st.tracks === 1 ? "" : "s"} in view`;
-    const ai = [cam.verifier, cam.second_opinion ? "Gemini when unsure" : ""].filter(Boolean).join(" · ");
+    const alone = cam.verifier === "Gemini only";  // a CPU server: no local model, Gemini checks every accident
+    if (/\bCPU\b/.test(cam.host || "")) $("stepWatch").textContent = "Traffic cameras; cars, two-wheelers and pedestrians detected and tracked on the server's processor.";
+    if (alone) $("stepVerify").textContent = "Gemini (Google) checks the clearest frames of every accident the rules confirm.";
+    // the live Giroc camera, analysed on the server (/live/dashboard), next to this demo
+    const liveUrl = (cam.links || {}).live || "";
+    for (const id of ["navLive", "liveBtn"]) { $(id).hidden = !liveUrl; if (liveUrl) $(id).href = liveUrl; }
     $("sDot").className = "dot " + dot;
     $("sTitle").textContent = title;
-    $("sDetail").textContent = [where, ai && `AI check: ${ai}`].filter(Boolean).join("  —  ");
+    $("sDetail").textContent = live ? "LIVE" : "TEST CLIP";  // just the kind of source (user, 15 Nov)
     $("linkDot").className = "dot green"; $("linkText").textContent = "connected";
   } catch (_) {
     $("sDot").className = "dot"; $("sTitle").textContent = "The detection is not running";

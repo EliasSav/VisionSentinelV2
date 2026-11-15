@@ -1,5 +1,6 @@
 """Stage 2: key frames, verification with the local model, the incident dossier, the send queue."""
 import json
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -139,6 +140,12 @@ def test_dossier_files_and_integrity(tmp_path, ollama_yes):
     rec = json.loads((folder / "incident.json").read_text(encoding="utf-8"))
     assert rec["verification"]["status"] == "verified" and rec["incident"]["id"] == inc["id"]
     assert (folder / "report.pdf").read_bytes()[:4] == b"%PDF"
+    # the web report (the team's template): self-contained, the verdict, the frames embedded, speeds in km/h
+    page = (folder / "report.html").read_text(encoding="utf-8")
+    assert "Incident report #" in page and "Accident verified by the local AI" in page
+    assert page.count('src="data:image/jpeg;base64,') >= len(kfs)
+    assert "L/s" not in re.sub(r'data:image/jpeg;base64,[^"]+', "", page) and "km/h" in page
+    assert "manifest.sha256" in page and "report.html" in (folder / "manifest.sha256").read_text()
     cap = ET.parse(folder / "alert.cap.xml").getroot()
     ns = {"c": "urn:oasis:names:tc:emergency:cap:1.2"}
     assert cap.find("c:status", ns).text == "Exercise"  # a test clip, not a real alert
@@ -441,5 +448,30 @@ def test_one_bicycle_followed_twice_is_not_a_contact_and_filler_is_dropped():
     assert clean_description("A cyclist fell. No visible smoke or fire. No other vehicles are involved.") == \
         "A cyclist fell. No other vehicles are involved."
     assert clean_description("A cyclist fell. The scene is clear of debris or smoke.") == "A cyclist fell."
+    # the solo cyclist fall, Qwen 4B on 14 Nov: its own "two_wheeler_fall", yet a van and an SUV "showing contact"
+    solo = normalize({"accident": "yes", "confidence": 0.9, "incident_type": "two_wheeler_fall",
+                      "indicators": {"vehicles_touching": True, "fallen_two_wheeler": True, "person_on_ground": True},
+                      "description": "A cyclist has fallen and is lying on the road next to a fallen bicycle. A white "
+                                     "van and a black SUV are nearby, showing signs of contact and damage. No other "
+                                     "road users are involved."})
+    assert solo["description"] == ("A cyclist has fallen and is lying on the road next to a fallen bicycle. "
+                                   "No other road users are involved.")
+    assert "vehicles touching" not in solo["indicators_text"] and "fallen bicycle/motorcycle" in solo["indicators_text"]
+    hit = normalize({"accident": "yes", "confidence": 0.9, "incident_type": "vehicle_vs_two_wheeler",
+                     "description": "A white van hit a cyclist."})
+    assert hit["description"] == "A white van hit a cyclist."  # a real collision keeps its vehicles
     assert normalize({"accident": "no", "confidence": 0.9, "description": "No accident is visible."})[
         "description"] == "No accident is visible."
+
+
+def test_the_report_shows_speeds_in_km_h():
+    """The rules measure in road-user sizes per second (L/s); the report converts with a typical size per kind."""
+    from visionsentinel.incidents.report_html import _involved, in_km_h
+    assert in_km_h("Hard brake: car #1 from 3.1 to 0.3 L/s (deceleration 3.3 L/s²)") == \
+        "Hard brake: car #1 from 28 to 3 km/h (deceleration 8.2 m/s²)"
+    assert in_km_h("Person #466 was doing 2.2 L/s and vanished") == "Person #466 was doing 7 km/h and vanished"
+    # accident.mp4: the tracker followed the two cars as #9, #13, #15, #18; the AI counted two
+    users = {"car": {"9", "13", "15", "18"}}
+    assert _involved({"incident_type": "vehicle_collision", "description": "Two vehicles have collided."}, users) == \
+        "2 vehicles"
+    assert _involved({"incident_type": "two_wheeler_fall"}, {"bicycle": {"15", "21"}, "person": {"18"}}) == "1 cyclist"

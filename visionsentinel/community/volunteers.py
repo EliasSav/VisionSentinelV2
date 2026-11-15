@@ -1,8 +1,11 @@
 """The volunteers who signed up to be asked for help near a camera.
 
-Each one has: an approximate location (rounded to ~100 m), a radius (how far they would go), whether they have
-first-aid training, a language, a private ntfy topic (where their pushes go) and a secret token (to unsubscribe).
-Kept in a small JSON file on the server (`community.store`), never in git, deleted when they unsubscribe.
+Each one has: an approximate location (rounded to ~100 m), a radius (how far they would go), whether they declared a
+valid first-aid certificate (they alone are called to serious cases, community/safety.py), which version of the sign-up
+terms they accepted and when (18+, voluntary and on their own responsibility, their own safety first, 112 first;
+someone who did not accept them is never called), a language, a private ntfy topic (where their pushes go) and a secret
+token (to unsubscribe). Kept in a small JSON file on the server (`community.store`), never in git, deleted when they
+unsubscribe.
 """
 from __future__ import annotations
 
@@ -38,6 +41,13 @@ class VolunteerRegistry:
             self.items = [v for v in data.get("volunteers", []) if isinstance(v, dict) and v.get("topic")]
         except (OSError, ValueError):
             self.items = []
+        # sign-ups from before the terms (18+, own responsibility) can never be called: they are dropped, so the
+        # count shows only people who can actually be asked to help
+        kept = [v for v in self.items if accepted_terms(v)]
+        self.dropped = len(self.items) - len(kept)
+        if self.dropped:
+            self.items = kept
+            self._save()
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -46,8 +56,10 @@ class VolunteerRegistry:
         tmp.replace(self.path)
 
     def register(self, lat: float, lng: float, radius_m: Optional[int] = None, first_aid: bool = False,
-                 lang: str = "ro", place: str = "") -> dict:
-        """Raises ValueError on bad input."""
+                 lang: str = "ro", place: str = "", terms: str = "") -> dict:
+        """Raises ValueError on bad input. `terms` = the version of the sign-up terms the person accepted (required)."""
+        if not terms:
+            raise ValueError("the sign-up terms must be accepted")
         lat, lng = float(lat), float(lng)
         if not (-90 <= lat <= 90 and -180 <= lng <= 180) or (lat == 0 and lng == 0):
             raise ValueError("the location is not valid")
@@ -61,6 +73,7 @@ class VolunteerRegistry:
             "lat": round(lat, 3), "lng": round(lng, 3),  # ~100 m: enough to know "near", not the house
             "radius_m": radius, "first_aid": bool(first_aid), "lang": "en" if lang == "en" else "ro",
             "place": str(place)[:80], "created": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "alerts": [],
+            "terms": str(terms)[:40], "terms_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         }
         with self._lock:
             if len(self.items) >= self.MAX:
@@ -111,3 +124,8 @@ class VolunteerRegistry:
     def count(self) -> int:
         with self._lock:
             return len(self.items)
+
+
+def accepted_terms(v: dict) -> bool:
+    """Signed up with the terms (18+, own responsibility, own safety first). Older sign-ups without them are not called."""
+    return bool(v.get("terms"))

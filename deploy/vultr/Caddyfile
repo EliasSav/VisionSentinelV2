@@ -1,11 +1,23 @@
-# HTTPS in front of the dashboard (which listens on 127.0.0.1:8080 only). Caddy gets the certificate by itself.
-# 127.0.0.1:8080 is the server's own analysis, or the laptop's ssh tunnel (mode.sh laptop).
+# HTTPS in front of the dashboards (they listen on 127.0.0.1 only). Caddy gets the certificate by itself.
+# One site, two analyses:
+#   /live/...  the live Giroc camera, analysed on this server (visionsentinel-live.service, 127.0.0.1:8081)
+#   the rest   127.0.0.1:8080: the server's own analysis, or the laptop's ssh tunnel (mode.sh laptop)
 {DOMAIN} {
-	reverse_proxy 127.0.0.1:8080 {
-		# live events and frames go out as soon as they exist
-		flush_interval -1
+	redir /live /live/dashboard
+	redir /live/ /live/dashboard
+	handle /live/* {
+		uri strip_prefix /live
+		reverse_proxy 127.0.0.1:8081 {
+			# live events and frames go out as soon as they exist
+			flush_interval -1
+		}
 	}
-	# nothing answers on 8080 (a restart, or the laptop's tunnel is down): a page that reconnects by itself
+	handle {
+		reverse_proxy 127.0.0.1:8080 {
+			flush_interval -1
+		}
+	}
+	# nothing answers (a restart, the laptop's tunnel is down, the live page is off): a page that reconnects by itself
 	handle_errors 502 503 504 {
 		root * {APP}/deploy/vultr
 		rewrite * /offline.html

@@ -10,7 +10,11 @@ config names the page:
 and `PageResolver` opens the page, follows the player iframes (sending the parent page as Referer,
 like a browser does), and pulls out the .m3u8 link. The video source calls it again whenever the
 stream drops or the link is about to expire. Private addresses (10.x, 192.168.x, 100.64-127.x...)
-found in the player code are only a last resort: they work only inside the operator's own network.
+found in the player code work only inside the operator's own network: they are never used unless
+VS_ALLOW_PRIVATE_STREAMS=1 (a computer on that network). 14 Nov, the cloud server: after 2 h of
+Giroc, the page it got offered only the private 100.116.x link, and the run kept dialling it for good
+while the public stream played in a browser; now that counts as "no public stream right now" and the
+page is asked again on every reconnect.
 
 YouTube live streams are not supported: YouTube pages no longer carry a plain stream link, and getting one
 means imitating YouTube's own apps, which works around YouTube's access rules. Use cameras whose operator
@@ -20,6 +24,7 @@ from __future__ import annotations
 
 import html as _html
 import ipaddress
+import os
 import re
 import time
 from typing import Optional
@@ -36,7 +41,8 @@ PLAYER_HINT = re.compile(r"player|embed|cam|live|stream|video|hls|m3u8|rtsp", re
 def make_resolver(src: str) -> Optional["PageResolver"]:
     """A resolver for a `page:URL` source; None for direct streams and files."""
     s = str(src)
-    return PageResolver(s[5:]) if s.startswith("page:") else None
+    allow = os.environ.get("VS_ALLOW_PRIVATE_STREAMS", "").strip().lower() in ("1", "true", "yes")
+    return PageResolver(s[5:], allow_private=allow) if s.startswith("page:") else None
 
 
 def _unescape(text: str) -> str:
@@ -83,17 +89,26 @@ class StreamNotFound(RuntimeError):
 class PageResolver:
     """Callable: returns a fresh stream URL for the page. `expires` holds the link's expiry (or None)."""
 
-    def __init__(self, page_url: str, max_depth: int = 3, timeout_s: float = 10.0):
+    def __init__(self, page_url: str, max_depth: int = 3, timeout_s: float = 10.0, allow_private: bool = False):
         self.page_url = page_url
         self.max_depth = max_depth
         self.timeout_s = timeout_s
+        self.allow_private = allow_private
         self.expires: Optional[float] = None
         self.url: Optional[str] = None
         self.resolved_at = 0.0
+        self.found: list[tuple[str, str]] = []  # (page, link) of every stream link seen in the last search
 
     def __call__(self) -> str:
+        self.found = []
         url = self._resolve(self.page_url, referer=None, depth=0, seen=set())
+        private = [u for _, u in self.found if _is_private(u)]
+        if url is None and private and self.allow_private:
+            url = private[0]
         if url is None:
+            if private:
+                raise StreamNotFound("the camera page offers no public stream right now (only a link inside the "
+                                     "operator's own network)")
             raise StreamNotFound(f"No video stream found on {self.page_url} (or in the players it embeds). "
                                  f"Open the page in a browser to check the camera is online.")
         self.url, self.expires, self.resolved_at = url, expires_at(url), time.time()
@@ -115,8 +130,10 @@ class PageResolver:
         if "mpegurl" in ctype.lower() or r.text.lstrip().startswith("#EXTM3U"):
             return url  # the page itself is a playlist
         streams = find_streams(r.text, base=url)
-        if streams:
-            return streams[0]
+        self.found += [(url, s_) for s_ in streams]
+        public = [s_ for s_ in streams if not _is_private(s_)]
+        if public:
+            return public[0]
         children = [urljoin(url, _html.unescape(src)) for src in IFRAME_RE.findall(r.text)]
         children = [c for c in children if c.startswith(("http://", "https://"))]
         children.sort(key=lambda c: not PLAYER_HINT.search(c))

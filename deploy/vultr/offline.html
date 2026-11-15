@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VisionSentinel · Reconnecting</title>
+<style>
+  /* Served by Caddy on the cloud server when the analysis is not answering (a restart, or the laptop's tunnel is
+     down for a moment). It checks every few seconds and reloads the page as soon as the analysis is back. */
+  :root { --bg: #0d1214; --card: #151d20; --line: #232c2f; --text: #e9f0f3; --muted: #8d9eac; --amber: #f0c46e; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); color-scheme: dark;
+         font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+         display: grid; place-items: center; padding: 16px; }
+  .card { width: min(460px, 100%); background: #211a10; border: 1px solid #4a3a1c; border-radius: 16px; padding: 22px; }
+  .eyebrow { margin: 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .14em; color: var(--amber);
+             display: flex; align-items: center; gap: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--amber); animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+  h1 { margin: 0 0 8px; font-size: 22px; line-height: 1.25; }
+  p { margin: 0 0 10px; color: var(--muted); line-height: 1.5; font-size: 15px; }
+  .ro { margin-top: 14px; padding-top: 14px; border-top: 1px solid #4a3a1c; }
+  small { color: var(--muted); font: 12px Consolas, "SF Mono", Menlo, monospace; }
+  .other { display: block; margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: #151d20;
+           border: 1px solid #2c3739; color: var(--text); text-decoration: none; font-weight: 600; }
+  .other span { color: #ff8c34; }
+  .other[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main class="card">
+  <p class="eyebrow"><span class="dot"></span>VISIONSENTINEL · RECONNECTING</p>
+  <h1>The detection is reconnecting.</h1>
+  <p>The analysis is restarting or its connection dropped for a moment. This page checks every few seconds and opens
+     again by itself.</p>
+  <div class="ro">
+    <h1>Detecția se reconectează.</h1>
+    <p>Analiza repornește sau conexiunea a căzut pentru câteva momente. Pagina verifică singură și se redeschide
+       imediat ce revine.</p>
+  </div>
+  <a class="other" id="other" hidden></a>
+  <small id="tries"></small>
+</main>
+<script>
+"use strict";
+// two analyses behind one site: /live/... = the Giroc camera on the server, the rest = the demo (the laptop)
+const live = location.pathname === "/live" || location.pathname.startsWith("/live/");
+const base = live ? "/live" : "";
+const other = live ? { url: "/", text: "Meanwhile: the demo · între timp: demo-ul", state: "/api/state" }
+  : { url: "/live/dashboard", text: "Meanwhile: the live Giroc camera · între timp: camera live din Giroc", state: "/live/api/state" };
+const up = async (path) => {
+  try {
+    const r = await fetch(path, { cache: "no-store" });
+    return r.ok && (r.headers.get("Content-Type") || "").includes("json");
+  } catch (_) { return false; }
+};
+let n = 0;
+async function check() {
+  n += 1;
+  document.getElementById("tries").textContent = `check ${n} · ${new Date().toLocaleTimeString()}`;
+  if (await up(base + "/api/state")) { location.reload(); return; }
+  const a = document.getElementById("other");
+  if (n === 1 || n % 4 === 0) {
+    const ok = await up(other.state);
+    a.hidden = !ok;
+    if (ok) { a.href = other.url; a.innerHTML = `<span>&rarr;</span> ${other.text}`; }
+  }
+  setTimeout(check, 4000);
+}
+setTimeout(check, 3000);
+</script>
+</body>
+</html>

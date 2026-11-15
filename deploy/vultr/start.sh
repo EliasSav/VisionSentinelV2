@@ -7,10 +7,15 @@
 #   VS_MODE=live     the live camera in VS_CAMERA; when it is offline, one round of the clips, then it tries again
 #   VS_MODE=demo     the test clips in data/videos, one after another, forever (default)
 # Switch with:  bash /opt/visionsentinel/deploy/vultr/mode.sh present | live | demo | restart
+# `start.sh live-page` (visionsentinel-live.service): the live Giroc camera on 127.0.0.1:8081, shown at /live/ on the
+# same site while the main page is the laptop's demo (mode.sh laptop), whatever VS_MODE says.
 set -uo pipefail
 cd /opt/visionsentinel
 PY=.venv/bin/python
-COMMON=(--web --host 127.0.0.1 --port 8080 --no-video
+PAGE="${1:-}"
+PORT=8080
+[ "$PAGE" = live-page ] && PORT=8081
+COMMON=(--web --host 127.0.0.1 --port "$PORT" --no-video
         --host-label "${VS_HOST_LABEL:-a Vultr cloud GPU}"
         --model "${VS_MODEL:-models/yolo26m.pt}" --imgsz "${VS_IMGSZ:-1280}")
 if [ -n "${VS_FPS:-}" ]; then COMMON+=(--target-fps "$VS_FPS"); fi
@@ -51,6 +56,20 @@ present() {
   "$PY" -m visionsentinel.run --source "$clip" --community-demo --linger "${VS_PRESENT_LINGER:-1800}" \
     "${extra[@]}" "${COMMON[@]}" || sleep 5
 }
+
+if [ "$PAGE" = live-page ]; then
+  # the camera only: no demo clips when it is offline (the run reconnects by itself), no volunteer alerts (the demo on
+  # the main page has the volunteers), a link back to the demo instead of a link to itself
+  while true; do
+    t0=$(date +%s)
+    "$PY" -m visionsentinel.run --camera "${VS_CAMERA:-configs/cameras/giroc_cam04.yaml}" --no-community \
+      --live-url "" --demo-url "${VS_LIVE_PAGE_DEMO_URL:-/dashboard}" "${COMMON[@]}"
+    # it stopped at once (no public stream on the camera's page): ask the page again in 2 min, not 30 s
+    wait=30; [ $(( $(date +%s) - t0 )) -lt 60 ] && wait=120
+    echo "[live-page] the camera run stopped; again in $wait s"
+    sleep "$wait"
+  done
+fi
 
 while true; do
   case "${VS_MODE:-demo}" in

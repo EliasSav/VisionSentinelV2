@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VisionSentinel Command</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36' fill='none'%3E%3Cpath d='m18 3 14 8v14l-14 8-14-8V11Z' stroke='%23b0dc87' stroke-width='2.4'/%3E%3Cpath d='m10 13 8 12 8-12M14 13l4 6 4-6' stroke='%23b0dc87' stroke-width='2.6'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36' fill='none'%3E%3Cpath d='m18 3 14 8v14l-14 8-14-8V11Z' stroke='%23ff892f' stroke-width='2.4'/%3E%3Cpath d='m10 13 8 12 8-12M14 13l4 6 4-6' stroke='%23ff892f' stroke-width='2.6'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="static/style.css">
 </head>
 <body data-tone="green">
   <header class="top">
@@ -21,6 +21,7 @@
       <a href="#overview" class="selected" data-nav="overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Overview</a>
       <a href="#case" data-nav="case"><svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 7 3 7 3 8H3c0-1 3-1 3-8m4 12h4"/></svg>Incidents<b id="navCount" hidden></b></a>
       <a href="#journal" data-nav="journal"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Journal</a>
+      <a href="#" id="navOther" class="nav-other" hidden><i class="live-dot"></i><span id="navOtherText">Live camera</span></a>
       <a href="#system" data-nav="system"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9zM9 1v3m6-3v3M9 20v3m6-3v3M1 9h3m-3 6h3m16-6h3m-3 6h3"/></svg>System</a>
     </nav>
     <div class="top-tools">
@@ -62,7 +63,7 @@
         <div class="stage-head"><span><i class="dot green" id="stageDot"></i> CAMERA WORKSPACE</span><span id="stageRight">01 / CONNECTING</span></div>
         <div class="panel-heading">
           <div><span class="eyebrow">SELECTED SOURCE</span><h2><span id="sourceTitle">Camera</span> <span class="tiny-tag" id="sourceTag">…</span></h2></div>
-          <span class="heading-tools"><span class="muted" id="sourceMeta"></span><a class="edit-zones" href="/zones">Edit zones</a></span>
+          <span class="heading-tools"><span class="muted" id="sourceMeta"></span><a class="edit-zones" href="zones">Edit zones</a></span>
         </div>
         <div class="viewport" id="video">
           <canvas id="view" aria-label="The camera image with what the system detects drawn on top"></canvas>
@@ -110,14 +111,15 @@
         <div class="panel-heading">
           <div><span class="eyebrow">EVENT RECONSTRUCTION</span><h2>Before. During. After.</h2></div>
           <span class="chart-key">
-            <span><i class="k-line"></i>road users</span>
-            <span><i class="k-vis"></i>visibility</span>
-            <span><i class="k-imp"></i>impact</span>
-            <span><i class="k-aft"></i>aftermath</span>
+            <span><i class="k-line"></i>road users in view</span>
+            <span><i class="k-vis"></i>how clearly the camera sees</span>
+            <span><i class="k-imp"></i>impact sign</span>
+            <span><i class="k-aft"></i>after-impact sign</span>
           </span>
         </div>
-        <canvas id="lane" aria-label="Road users, visibility and signals over the last minute"></canvas>
-        <div class="timeline-labels"><span>−60 s</span><span>−30 s</span><span>now</span></div>
+        <p class="chart-help" id="laneHelp">The last minute as the camera saw it. Each dot is a warning sign the system measured; point at one to read it.</p>
+        <div class="lane-wrap"><canvas id="lane" aria-label="Road users, visibility and warning signs over the last minute"></canvas><div class="lane-tip" id="laneTip" hidden></div></div>
+        <div class="timeline-labels"><span id="laneFrom">−60 s</span><span id="laneMid">−30 s</span><span>now</span></div>
       </section>
 
       <section class="panel traffic-panel" aria-label="Traffic composition">
@@ -162,7 +164,8 @@
           <div class="node-row"><span>Alert delivery</span><strong id="nDelivery">—</strong></div>
           <div class="node-row"><span>Video</span><strong id="nVideo">—</strong></div>
           <div class="node-row"><span>Stream</span><strong id="nStream">—</strong></div>
-          <div class="node-row"><span>Normal traffic</span><strong id="nNormal">—</strong></div>
+          <!-- learned normal traffic: still computed, not shown (user, 15 Nov) -->
+          <div class="node-row" id="nNormalRow" hidden><span>Normal traffic</span><strong id="nNormal">—</strong></div>
           <div class="node-stages" id="stages"><span data-stage="0"><i></i>Observe</span><b>→</b><span data-stage="1"><i></i>Assess</span><b>→</b><span data-stage="2"><i></i>Verify</span></div>
         </div>
       </section>
@@ -209,6 +212,6 @@
     <img id="mediaImage" alt="" hidden>
   </dialog>
 
-  <script src="/static/app.js"></script>
+  <script src="static/app.js"></script>
 </body>
 </html>

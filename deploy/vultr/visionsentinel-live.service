@@ -1,0 +1,19 @@
+[Unit]
+Description=VisionSentinel - the live Giroc camera, shown at /live/ on the site (port 8081)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=vs
+Group=vs
+WorkingDirectory=/opt/visionsentinel
+# the same settings as the main service (.env); start.sh live-page picks port 8081, the camera, no volunteer alerts
+EnvironmentFile=-/opt/visionsentinel/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=YOLO_CONFIG_DIR=/opt/visionsentinel/runs/.ultralytics
+ExecStart=/bin/bash /opt/visionsentinel/deploy/vultr/start.sh live-page
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

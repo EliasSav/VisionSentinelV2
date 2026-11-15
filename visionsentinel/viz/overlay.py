@@ -13,18 +13,19 @@ from collections import deque
 import cv2
 import numpy as np
 
+from ..analysis.kinematics import approx_kmh
 from ..perception.tracker import TrackState
 from ..pipeline import FrameResult
 from ..structs import TWO_WHEELER, VEHICLE
 
 # BGR, matching the dashboard palette (vehicles lime, two-wheelers cyan, pedestrians violet)
-COLORS = {
-    "vehicle": (137, 250, 201),
-    "two_wheeler": (227, 220, 123),
-    "person": (255, 184, 214),
+COLORS = {  # BGR; the browser's palette (app.js COL): vehicles blue, two-wheelers orange, people green, accidents red
+    "vehicle": (255, 163, 77),
+    "two_wheeler": (46, 154, 255),
+    "person": (122, 224, 62),
     "lost": (170, 170, 170),
-    "danger": (40, 40, 230),
-    "warn": (0, 182, 242),
+    "danger": (31, 18, 193),
+    "warn": (77, 72, 229),
     "ok": (90, 220, 90),
     "muted": (160, 160, 160),
 }
@@ -159,7 +160,9 @@ class Overlay:
             if len(pts) > 1:
                 cv2.polylines(img, [np.round(pts).astype(np.int32)], False, color, max(1, th - 1), cv2.LINE_AA)
             cv2.rectangle(img, (b[0], b[1]), (b[2], b[3]), color, th, cv2.LINE_AA)
-            _chip(img, f"#{t['id']} {t['label']} {t['v']:.1f}", (b[0], b[1] - 2), color, fs)
+            kmh = approx_kmh(t["label"], t["v"])
+            speed = "stopped" if t["v"] < 0.3 else f"{kmh:.0f} km/h" if kmh is not None else f"{t['v']:.1f} L/s"
+            _chip(img, f"#{t['id']} {t['label']} {speed}", (b[0], b[1] - 2), color, fs)
 
         for e in d["signals"]:
             x, y = int(e["x"]), int(e["y"])

@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vision Sentinel · Incident Casefile</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #192b3a;
+      --muted: #657782;
+      --line: #ccd7dd;
+      --paper: #f1f4f3;
+      --navy: #142c3e;
+      --blue: #376e91;
+      --ice: #b9d7e5;
+      --amber: #dba84b;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.6 "Segoe UI", Arial, sans-serif; }
+    a { color: inherit; text-decoration: none; }
+    button, select { font: inherit; cursor: pointer; }
+    button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid #4e8bab; outline-offset: 4px; }
+    button { color: inherit; }
+    h1, h2, h3, p, ol, dl { margin: 0; }
+    .preview { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 9px 4%; background: #dce6eb; color: #3a5262; font-size: 10px; }
+    .preview span { font: 9px Consolas, monospace; letter-spacing: 1px; }
+    .preview label { display: flex; gap: 9px; align-items: center; }
+    .preview select { border: 1px solid #96acba; background: #f5f8fa; border-radius: 3px; color: #314958; font-size: 10px; padding: 4px 8px; }
+    .top { background: var(--navy); color: white; }
+    .top-inner { max-width: 1370px; margin: auto; padding: 21px 34px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .brand { display: flex; align-items: center; gap: 11px; font-size: 13px; letter-spacing: 1.6px; font-weight: 650; }
+    .brand img { width: 37px; height: 37px; }
+    .brand small { font: 7px Consolas, monospace; letter-spacing: 2.3px; display: block; color: #abc0cf; margin-top: 2px; }
+    .top-tools { display: flex; align-items: center; gap: 24px; }
+    .top-tools > span { color: #b7cbd7; font: 9px Consolas, monospace; letter-spacing: 1px; }
+    .print { border: 1px solid #8da8ba; border-radius: 3px; padding: 8px 13px; font-size: 11px; background: transparent; color: white; }
+    .workspace { max-width: 1370px; display: grid; grid-template-columns: 65px minmax(0, 1fr); margin: auto; }
+    .rail { border-right: 1px solid var(--line); padding-top: 35px; display: flex; align-items: center; flex-direction: column; gap: 24px; }
+    .rail a { font: 10px Consolas, monospace; color: #718591; display: grid; place-items: center; width: 28px; height: 28px; }
+    .rail a:first-child { background: #d6e3eb; color: #1d4a66; border-radius: 50%; }
+    .rail > span { writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: 3px; font: 8px Consolas, monospace; color: #8b9ca4; margin-top: 30px; }
+    main { min-width: 0; padding: 30px 34px 0; }
+    .breadcrumb { display: flex; justify-content: space-between; gap: 15px; color: var(--muted); font-size: 10px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+    .breadcrumb b { color: #31566c; font-weight: 500; }
+    .intro { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 20px; padding: 27px 0 30px; }
+    .eyebrow { font: 9px Consolas, monospace; color: #4b7088; letter-spacing: 1.6px; }
+    h1 { font-size: clamp(35px, 5vw, 60px); letter-spacing: -.055em; font-weight: 550; line-height: 1.05; margin: 12px 0; }
+    .intro p { font-size: 12px; color: var(--muted); }
+    .case-number { font-size: 108px; font-weight: 750; letter-spacing: -9px; line-height: 1; color: #d6e1e7; padding-right: 6px; }
+    .hero { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(285px, 1fr); border-radius: 7px; overflow: hidden; box-shadow: 0 7px 28px #18364b0d; }
+    .camera { position: relative; min-height: 350px; background: #2a3840; color: white; overflow: hidden; }
+    .camera > img { width: 100%; height: 100%; display: block; position: absolute; inset: 0; object-fit: cover; filter: saturate(.75) brightness(.87); }
+    .camera::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#0b1a3166, transparent 30%, transparent 60%, #0b1c2de0); pointer-events: none; }
+    .camera-top, .camera-bottom { position: absolute; left: 20px; right: 20px; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .camera-top { top: 18px; font: 8px Consolas, monospace; letter-spacing: 1px; }
+    .camera-top span:last-child { padding: 4px 7px; background: #132d3eaa; border: 1px solid #ffffff45; }
+    .camera-bottom { bottom: 22px; align-items: end; }
+    .camera-bottom h2 { font-size: 23px; font-weight: 450; letter-spacing: -.6px; margin-top: 7px; }
+    .camera-bottom .eyebrow { color: #c7dce9; }
+    .camera-bottom p { color: #d0dce2; font-size: 10px; margin-top: 5px; }
+    .camera-time { font: 25px Consolas, monospace; }
+    .camera-time small { display: block; font: 7px Consolas, monospace; letter-spacing: 1px; color: #bfced7; text-align: right; }
+    .assessment { background: var(--navy); color: #eef5f8; padding: 27px; display: flex; flex-direction: column; }
+    .assessment .eyebrow { color: #a8cadf; }
+    .badge { border: 1px solid #bc9b5e; background: #67512c55; color: #f3d28d; padding: 6px 10px; align-self: start; font-size: 10px; border-radius: 3px; margin: 15px 0 18px; }
+    .assessment h2 { font-size: 29px; font-weight: 500; letter-spacing: -.9px; line-height: 1.12; }
+    .assessment > p { color: #c5d4df; font-size: 12px; line-height: 1.85; margin: 12px 0 20px; }
+    .assessment-foot { margin-top: auto; padding-top: 18px; border-top: 1px solid #4b6478; display: flex; align-items: center; justify-content: space-between; gap: 15px; font-size: 9px; color: #b3c8d7; }
+    .assessment-foot strong { color: #f0f5f8; font-weight: 500; display: block; font-size: 11px; margin-top: 4px; }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); background: white; border: 1px solid var(--line); border-radius: 5px; margin: 18px 0 30px; }
+    .metric { padding: 17px 20px; border-right: 1px solid var(--line); }
+    .metric:last-child { border: 0; }
+    .metric span { display: block; font: 8px Consolas, monospace; color: var(--muted); letter-spacing: .8px; }
+    .metric strong { display: block; font-size: 25px; line-height: 1.3; letter-spacing: -.8px; font-weight: 500; margin: 7px 0 3px; }
+    .metric small { display: block; font-size: 9px; color: var(--muted); }
+    .report-grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(285px, 1fr); gap: 30px; align-items: start; }
+    .section { padding-bottom: 27px; margin-bottom: 26px; border-bottom: 1px solid var(--line); }
+    .section-heading { display: flex; justify-content: space-between; align-items: start; gap: 15px; margin-bottom: 17px; }
+    .section-heading h2 { font-size: 22px; font-weight: 550; letter-spacing: -.65px; margin-top: 5px; }
+    .section-heading > span { font: 8px Consolas, monospace; color: var(--muted); margin-top: 7px; }
+    .filmstrip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .evidence { border: 1px solid var(--line); padding: 0; background: white; text-align: left; border-radius: 4px; overflow: hidden; min-width: 0; }
+    .evidence.chosen { border-color: #386d91; box-shadow: 0 0 0 1px #386d91; }
+    .evidence img { display: block; width: 100%; aspect-ratio: 16/11; object-fit: cover; }
+    .evidence > span { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 5px; align-items: center; padding: 9px; font-size: 10px; }
+    .evidence time { font: 9px Consolas, monospace; color: #4a7088; }
+    .evidence-note { margin-top: 12px; font-size: 11px; color: var(--muted); }
+    .timeline { list-style: none; padding: 0; position: relative; }
+    .timeline::before { content: ''; width: 1px; background: #bccbd5; position: absolute; left: 65px; top: 12px; bottom: 20px; }
+    .timeline li { display: grid; grid-template-columns: 50px 1fr; gap: 34px; padding-bottom: 23px; position: relative; }
+    .timeline li:last-child { padding-bottom: 0; }
+    .timeline li::before { content: ''; position: absolute; top: 8px; left: 61px; width: 9px; height: 9px; border-radius: 50%; background: #5788a7; border: 2px solid var(--paper); }
+    .timeline li:nth-child(2)::before { background: #ca9a41; }
+    .timeline time { color: #58768a; font: 10px Consolas, monospace; padding-top: 5px; }
+    .timeline strong { font-size: 12px; font-weight: 650; }
+    .timeline p { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    .reason-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .reason { background: #e3ebef; border-radius: 4px; padding: 16px; }
+    .reason:last-child { background: #eee8dc; }
+    .reason h3 { font-size: 11px; font-weight: 650; margin-bottom: 7px; }
+    .reason p { color: #4f6573; font-size: 11px; line-height: 1.8; }
+    .reason:last-child p { color: #766548; }
+    .side-card { background: white; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; margin-bottom: 20px; }
+    .side-head { padding: 16px 18px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
+    .side-head h2 { font-size: 13px; font-weight: 600; }
+    .side-head > span { color: var(--muted); font: 8px Consolas, monospace; }
+    dl { display: grid; grid-template-columns: 1fr 1.1fr; padding: 7px 18px; font-size: 10px; }
+    dt, dd { padding: 10px 0; border-bottom: 1px solid #e1e7eb; margin: 0; }
+    dt { color: var(--muted); padding-right: 10px; }
+    dd { color: #274558; font-weight: 500; }
+    dt:nth-last-child(2), dd:last-child { border: 0; }
+    .coverage { padding: 17px 18px; }
+    .coverage-row { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); }
+    .coverage-row strong { color: #365e77; font-weight: 550; }
+    .coverage-bar { display: flex; gap: 3px; height: 5px; margin: 12px 0; }
+    .coverage-bar i { background: #6d97b0; flex: 1; border-radius: 1px; }
+    .coverage-bar i:nth-last-child(-n+2) { background: #e3e9ec; }
+    .coverage p { font-size: 10px; color: var(--muted); line-height: 1.8; }
+    .package { list-style: none; padding: 5px 18px; }
+    .package li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 0; border-bottom: 1px solid #e1e7eb; font-size: 10px; }
+    .package li:last-child { border: 0; }
+    .package code { color: #355c75; font-size: 10px; }
+    .package span { color: var(--muted); font-size: 9px; }
+    .sample-note { padding: 12px 18px; background: #f4f7f8; border-top: 1px solid #e1e7eb; color: var(--muted); font-size: 9px; }
+    footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 5px 0 25px; font: 8px Consolas, monospace; color: var(--muted); letter-spacing: .6px; }
+    dialog { padding: 16px; border: 1px solid #718b9c; border-radius: 6px; background: #f1f4f3; color: #192b3a; max-width: 960px; width: calc(100% - 30px); }
+    dialog::backdrop { background: #0c1b2cbd; }
+    .dialog-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 15px; }
+    .dialog-head h2 { font-size: 18px; font-weight: 550; }
+    .dialog-head button { border: 1px solid #93a9b7; border-radius: 4px; padding: 5px 10px; background: white; font-size: 11px; }
+    dialog > img { width: 100%; display: block; max-height: 72vh; object-fit: contain; }
+    dialog > p { margin-top: 9px; color: #657782; font-size: 11px; }
+    @media(min-width:1500px) { .camera { min-height: 405px; } }
+    @media(max-width:1000px) { .workspace { grid-template-columns: 45px 1fr; } main { padding: 24px 22px 0; } .hero { grid-template-columns: 1.5fr 1fr; } .assessment { padding: 22px; } .assessment h2 { font-size: 25px; } .report-grid { gap: 20px; grid-template-columns: 1.5fr 1fr; } .metric { padding: 14px; } .metric strong { font-size: 23px; } }
+    @media(max-width:780px) { .rail { display: none; } .workspace { display: block; } .hero { grid-template-columns: 1fr; } .camera { min-height: 340px; } .assessment { display: block; padding: 24px; } .badge { display: inline-block; margin: 12px 0; } .assessment-foot { margin-top: 15px; } .report-grid { grid-template-columns: 1fr; } .side-column { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .side-card { margin-bottom: 0; } .side-card:last-child { grid-column: 1 / -1; } .intro { padding: 23px 0; } .case-number { font-size: 85px; } }
+    @media(max-width:480px) { .preview { padding: 9px 15px; } .preview > span { display: none; } .top-inner { padding: 16px; } .brand { font-size: 11px; gap: 8px; } .brand img { width: 31px; height: 31px; } .brand small { font-size: 6px; } .top-tools > span { display: none; } .print { font-size: 10px; padding: 6px 9px; } main { padding: 19px 16px 0; } .breadcrumb { font-size: 9px; } .breadcrumb > span:last-child { display: none; } .intro { gap: 7px; } h1 { font-size: 35px; } .intro p { font-size: 10px; } .case-number { font-size: 65px; letter-spacing: -6px; } .camera { min-height: 250px; } .camera-top, .camera-bottom { left: 13px; right: 13px; } .camera-top { font-size: 6px; top: 13px; } .camera-bottom { bottom: 16px; } .camera-bottom h2 { font-size: 19px; } .camera-bottom p { font-size: 9px; } .camera-time { font-size: 19px; } .assessment { padding: 20px; } .assessment h2 { font-size: 26px; } .metrics { grid-template-columns: 1fr 1fr; margin-bottom: 25px; } .metric { padding: 14px; } .metric:nth-child(2) { border-right: 0; } .metric:nth-child(-n+2) { border-bottom: 1px solid var(--line); } .metric span { font-size: 7px; } .metric strong { font-size: 23px; } .filmstrip { gap: 6px; } .evidence > span { font-size: 9px; padding: 7px; } .evidence time { font-size: 8px; } .section-heading h2 { font-size: 21px; } .section-heading > span { font-size: 7px; } .reason-grid, .side-column { grid-template-columns: 1fr; } .side-card:last-child { grid-column: auto; } footer { padding-top: 20px; } }
+    @page { size: A4; margin: 12mm; }
+    @media print { body { background: white; } .preview, .rail, .top-tools, .breadcrumb { display: none; } .top { background: white; color: #192b3a; } .top-inner { padding: 0 0 12px; } .workspace { display: block; } main { padding: 0; } h1 { font-size: 29pt; } .case-number { font-size: 65pt; } .intro { padding: 10px 0 18px; } .hero { grid-template-columns: 1.4fr 1fr; break-inside: avoid; border: 1px solid #bbb; box-shadow: none; } .camera { min-height: 230px; } .assessment { background: #edf3f7; color: #192b3a; padding: 15px; } .assessment h2 { font-size: 19px; } .assessment > p, .assessment .eyebrow, .assessment-foot, .assessment-foot strong { color: #425c6e; } .assessment-foot { border-color: #a1b3c0; } .badge { color: #70531f; border-color: #b99a61; background: #fff8e9; } .report-grid { display: block; } .section, .side-card, .metrics { break-inside: avoid; } .side-column { display: block; } .side-card { margin-bottom: 12px; } .side-column dl { grid-template-columns: 1fr 2fr; } .side-card:nth-child(2) { display: none; } .top .brand small { color: #647c8b; } footer { padding-top: 15px; } }
+    @media(prefers-reduced-motion:reduce) { html { scroll-behavior: auto; } }
+  </style>
+</head>
+<body>
+  <div class="preview">
+    <a href="index.html">← Report collection</a>
+    <span>CASEFILE / DESIGN PREVIEW · SAMPLE DATA</span>
+    <label>Sample verdict <select id="verdict"><option value="review">Needs review</option><option value="inferred">Impact inferred</option><option value="rejected">Rejected by AI</option></select></label>
+  </div>
+  <header class="top"><div class="top-inner">
+    <a class="brand" href="index.html"><img src="safety-emblem.svg" alt=""><span>VISION SENTINEL<small>TRAFFIC INTELLIGENCE</small></span></a>
+    <div class="top-tools"><span>INCIDENT RECORD / DEMO-014</span><button class="print" id="print">Print report ↗</button></div>
+  </div></header>
+  <div class="workspace">
+    <nav class="rail" aria-label="Report sections"><a href="#overview" aria-label="Overview">01</a><a href="#sequence" aria-label="Evidence">02</a><a href="#timeline" aria-label="Timeline">03</a><a href="#details" aria-label="Details">04</a><span>INCIDENT INTELLIGENCE</span></nav>
+    <main>
+      <div class="breadcrumb"><span>Incident archive <b> / </b> Replay station 01 <b> / DEMO-014</b></span><span>07 NOV 2026 · SAMPLE RECORD</span></div>
+      <section class="intro" id="overview"><div><span class="eyebrow">INCIDENT DOSSIER / 01</span><h1>A closer look<br>at the incident.</h1><p>Replay station 01 · Prerecorded sample · Location unknown</p></div><span class="case-number" aria-hidden="true">014</span></section>
+      <section class="hero">
+        <div class="camera">
+          <img id="hero-image" src="../assets/scene-before.jpg" alt="Sample road junction before the estimated event">
+          <div class="camera-top"><span>VISION SENTINEL / EVIDENCE FRAME</span><span>REPLAY · SAMPLE</span></div>
+          <div class="camera-bottom"><div><span class="eyebrow">SELECTED EVIDENCE</span><h2 id="frame-label">Before the event</h2><p>Source image · existing annotations</p></div><span class="camera-time" id="frame-time">−2.0<small>SECONDS</small></span></div>
+        </div>
+        <div class="assessment"><span class="eyebrow">CURRENT ASSESSMENT</span><span class="badge" id="badge">Needs human review</span><h2 id="assessment-title">Possible vehicle–cyclist collision</h2><p id="assessment-text">A change in movement near the junction triggered a review. The original sequence and selected evidence are available for an operator to assess.</p><div class="assessment-foot"><span>ASSESSMENT SOURCE<strong>Local AI · illustrative</strong></span><span>CASE STATUS<strong id="case-status">Awaiting review</strong></span></div></div>
+      </section>
+      <div class="metrics"><div class="metric"><span>EVENT TIME</span><strong>00:16.07</strong><small>Into the sample recording</small></div><div class="metric"><span>LOCAL SIGNAL SCORE</span><strong>0.78</strong><small>Illustrative rules-engine score</small></div><div class="metric"><span>CONFIRMATION DELAY</span><strong>+8.6 s</strong><small>After the estimated event</small></div><div class="metric"><span>VERIFICATION TIME</span><strong>28.8 s</strong><small>Illustrative model response</small></div></div>
+      <div class="report-grid">
+        <div class="main-column">
+          <section class="section" id="sequence"><div class="section-heading"><div><span class="eyebrow">02 / VISUAL EVIDENCE</span><h2>The event in sequence</h2></div><span>THREE SELECTED FRAMES</span></div><div class="filmstrip">
+            <button class="evidence chosen" data-frame="before" aria-label="Select before frame"><img src="../assets/scene-before.jpg" alt="Frame before the suspected event"><span><b>Before</b><time>−2.0 s</time></span></button>
+            <button class="evidence" data-frame="impact" aria-label="Select impact frame"><img src="../assets/scene-impact.jpg" alt="Frame around the estimated event"><span><b>Impact window</b><time>0.0 s</time></span></button>
+            <button class="evidence" data-frame="after" aria-label="Select after frame"><img src="../assets/scene-after.jpg" alt="Frame after the estimated event"><span><b>After</b><time>+2.5 s</time></span></button>
+          </div><p class="evidence-note">Select a frame to update the main view. <button id="enlarge" style="border:0;background:transparent;color:#315f7c;text-decoration:underline;font-size:11px;padding:0">Enlarge selected frame ↗</button></p></section>
+          <section class="section" id="timeline"><div class="section-heading"><div><span class="eyebrow">03 / RECONSTRUCTION</span><h2>How the alert developed</h2></div><span>ILLUSTRATIVE SIGNALS</span></div><ol class="timeline"><li><time>−0.7 s</time><div><strong>Road users approach the junction</strong><p>Tracks converge near the same region of the image.</p></div></li><li><time>0.0 s</time><div><strong>A movement change is flagged</strong><p>The rules engine opens a candidate incident for further evaluation.</p></div></li><li><time>+2.5 s</time><div><strong>Aftermath frames are selected</strong><p>Later observations are compared with the approach and event window.</p></div></li><li><time>+8.6 s</time><div><strong>A case is prepared for review</strong><p>The selected frames, signals and model assessment are assembled.</p></div></li></ol></section>
+          <section class="section"><div class="section-heading"><div><span class="eyebrow">04 / EVIDENCE INTERPRETATION</span><h2>What the sequence supports</h2></div></div><div class="reason-grid"><div class="reason"><h3>Visible observations</h3><p>The sample frames show a vehicle and a cyclist approaching the same section of the junction. Their visible movement provides context for review.</p></div><div class="reason"><h3>Open questions</h3><p>The precise contact, injuries and responsibility require further assessment. Perspective and image quality can limit interpretation.</p></div></div></section>
+        </div>
+        <aside class="side-column">
+          <section class="side-card" id="details"><div class="side-head"><h2>Incident record</h2><span>DEMO-014</span></div><dl><dt>Camera</dt><dd>Replay station 01</dd><dt>Source</dt><dd>Prerecorded footage</dd><dt>Location / GPS</dt><dd>Unknown</dd><dt>Generated</dt><dd>07 Nov · 16:52 EET</dd><dt>Model</dt><dd>Local vision model</dd><dt>Road users</dt><dd>2 tracked participants</dd><dt>Severity</dt><dd>Undetermined</dd><dt>Visible injuries</dt><dd>Undetermined</dd><dt>Smoke / fire</dt><dd>None visible</dd><dt>Blocked lanes</dt><dd>Undetermined</dd></dl></section>
+          <section class="side-card"><div class="side-head"><h2>Evidence coverage</h2><span>SAMPLE</span></div><div class="coverage"><div class="coverage-row"><span>Available visual context</span><strong>Partial</strong></div><div class="coverage-bar" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p>Before, event-window and after frames are included. Coverage indicators are illustrative for this design.</p></div></section>
+          <section class="side-card"><div class="side-head"><h2>Evidence package</h2><span>04 FILES</span></div><ul class="package"><li><code>clip.mp4</code><span>Source sequence</span></li><li><code>incident.json</code><span>Structured record</span></li><li><code>alert.cap.xml</code><span>Alert payload</span></li><li><code>manifest.sha256</code><span>Checksums</span></li></ul><p class="sample-note">Illustrative file list. This preview displays existing sample images.</p></section>
+        </aside>
+      </div>
+      <footer><span>VISION SENTINEL / INCIDENT ASSESSMENT</span><span>DESIGN STUDY · SAMPLE DATA · OFFLINE PREVIEW</span></footer>
+    </main>
+  </div>
+  <dialog id="viewer"><div class="dialog-head"><h2 id="viewer-title">Selected evidence</h2><button id="close">Close</button></div><img id="viewer-image" src="../assets/scene-before.jpg" alt="Enlarged sample evidence frame"><p>Prerecorded sample footage · Location unknown</p></dialog>
+  <script>
+    const evidenceFrames = {
+      before: {file: 'scene-before.jpg', label: 'Before the event', time: '−2.0'},
+      impact: {file: 'scene-impact.jpg', label: 'Estimated impact window', time: '0.0'},
+      after: {file: 'scene-after.jpg', label: 'After the event', time: '+2.5'}
+    };
+    let selectedFrame = 'before';
+    document.querySelectorAll('[data-frame]').forEach(button => {
+      button.addEventListener('click', () => {
+        selectedFrame = button.dataset.frame;
+        const frame = evidenceFrames[selectedFrame];
+        document.getElementById('hero-image').src = '../assets/' + frame.file;
+        document.getElementById('hero-image').alt = frame.label + ' · prerecorded sample';
+        document.getElementById('frame-label').textContent = frame.label;
+        document.getElementById('frame-time').innerHTML = frame.time + '<small>SECONDS</small>';
+        document.querySelectorAll('[data-frame]').forEach(item => item.classList.toggle('chosen', item === button));
+      });
+    });
+    document.getElementById('print').addEventListener('click', () => window.print());
+    const viewer = document.getElementById('viewer');
+    document.getElementById('enlarge').addEventListener('click', () => {
+      const frame = evidenceFrames[selectedFrame];
+      document.getElementById('viewer-image').src = '../assets/' + frame.file;
+      document.getElementById('viewer-title').textContent = frame.label;
+      viewer.showModal();
+    });
+    document.getElementById('close').addEventListener('click', () => viewer.close());
+    const verdicts = {
+      review: ['Needs human review', 'Possible vehicle–cyclist collision', 'A change in movement near the junction triggered a review. The original sequence and selected evidence are available for an operator to assess.', 'Awaiting review'],
+      inferred: ['Impact inferred', 'Incomplete view of the event', 'The estimated event occurred during reduced visibility. Review the frames before and after the gap to evaluate the inferred movement change.', 'Evidence incomplete'],
+      rejected: ['Rejected by AI', 'No collision identified', 'In this illustrative assessment, the model found insufficient evidence of a collision. The case and original frames remain available for operator review.', 'Retained for review']
+    };
+    document.getElementById('verdict').addEventListener('change', event => {
+      const state = verdicts[event.target.value];
+      document.getElementById('badge').textContent = state[0];
+      document.getElementById('assessment-title').textContent = state[1];
+      document.getElementById('assessment-text').textContent = state[2];
+      document.getElementById('case-status').textContent = state[3];
+    });
+  </script>
+</body>
+</html>

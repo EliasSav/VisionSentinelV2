@@ -355,3 +355,12 @@ def test_person_coming_into_view_with_a_growing_box_is_not_a_hard_brake():
 
     sc = Scene().run(dets, 6.0)
     assert not sc.signals("HARD_BRAKE"), [s["description"] for s in sc.signals()]
+
+
+def test_approximate_kmh_for_people_reading_the_labels():
+    """The rules measure speed in L/s (box sizes per second, L = sqrt(w*h)); the labels show an approximate km/h from a
+    typical size per road-user kind. A car at 1.2 L/s ~ 11 km/h; a pedestrian at 1.2 L/s ~ a brisk walk."""
+    from visionsentinel.analysis.kinematics import approx_kmh
+    assert round(approx_kmh("car", 1.2)) == 11
+    assert 3 <= approx_kmh("person", 1.2) <= 5
+    assert approx_kmh("traffic light", 1.0) is None  # unknown kinds keep L/s

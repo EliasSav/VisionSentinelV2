@@ -4,7 +4,7 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const KIND = {
-  roi: { name: "Roadway", color: "#b6d99b" },
+  roi: { name: "Roadway", color: "#ff8c34" },
   give_way: { name: "Give-way line", color: "#f6c16b" },
   parking: { name: "Parking", color: "#7bdce3" },
   bus_stop: { name: "Bus stop", color: "#d6b8ff" },
@@ -16,7 +16,7 @@ const ed = { img: null, w: 16, h: 9, roi: [], stops: [], saved: null, draft: [],
 
 // ---------------------------------------------------------------- data
 async function loadZones() {
-  const z = await (await fetch("/api/zones", { cache: "no-store" })).json();
+  const z = await (await fetch("api/zones", { cache: "no-store" })).json();
   ed.saved = JSON.parse(JSON.stringify(z));
   ed.roi = (z.roi || []).map((p) => [p[0], p[1]]);
   ed.stops = (z.stop_zones || []).map((s) => ({ name: s.name, kind: s.kind || "other", points: s.points.map((p) => [p[0], p[1]]) }));
@@ -26,7 +26,7 @@ async function loadZones() {
 
 async function loadFrame() {
   try {
-    const r = await fetch("/api/frame?after=-1", { cache: "no-store" });
+    const r = await fetch("api/frame?after=-1", { cache: "no-store" });
     if (r.status !== 200) { setStatus("No frame yet, retrying…", ""); setTimeout(loadFrame, 1500); return; }
     const buf = await r.arrayBuffer();
     const n = new DataView(buf).getUint32(0);
@@ -50,7 +50,7 @@ async function save() {
   const opts = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
   let key = "";
   try { key = sessionStorage.getItem("vsOperator") || ""; } catch (_) { /* private mode */ }
-  const send = () => fetch("/api/zones", { ...opts, headers: { ...opts.headers, "X-Operator-Password": key } });
+  const send = () => fetch("api/zones", { ...opts, headers: { ...opts.headers, "X-Operator-Password": key } });
   let r = await send();
   if (r.status === 401) { // a public server: only the operator may change the zones
     const pw = window.prompt("Operator password:");
@@ -131,7 +131,7 @@ function drawPoly(g, pts, v, color, opts = {}) {
     g.font = "600 10.5px Consolas, 'Cascadia Mono', ui-monospace, monospace";
     const tw = g.measureText(opts.label).width + 12;
     g.fillStyle = color; g.fillRect(x - tw / 2, y - 9, tw, 18);
-    g.fillStyle = "#0c2216"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(opts.label, x, y + 0.5);
+    g.fillStyle = "#1b1613"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(opts.label, x, y + 0.5);
     g.textAlign = "left";
   }
 }
@@ -242,5 +242,5 @@ document.querySelectorAll('input[name="tool"]').forEach((r) => r.addEventListene
 window.addEventListener("beforeunload", (ev) => { if (ed.dirty) { ev.preventDefault(); ev.returnValue = ""; } });
 window.addEventListener("resize", draw);
 
-fetch("/api/state").then((r) => r.json()).then((s) => { $("camName").textContent = (s.camera && s.camera.name) || "Camera"; }).catch(() => {});
+fetch("api/state").then((r) => r.json()).then((s) => { $("camName").textContent = (s.camera && s.camera.name) || "Camera"; }).catch(() => {});
 loadZones().then(loadFrame);

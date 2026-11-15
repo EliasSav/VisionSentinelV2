@@ -43,6 +43,15 @@ INDICATOR_TEXT = {"vehicles_touching": "vehicles touching", "visible_damage": "v
                   "person_on_ground": "person on the ground", "fallen_two_wheeler": "fallen bicycle/motorcycle",
                   "people_helping": "people helping someone", "smoke_or_fire": "smoke or fire"}
 
+# Dangers for people who would come to help (community/safety.py decides who is called). "unsure" is a valid answer:
+# a small, blurry or far scene often cannot rule out smoke, and that uncertainty is itself information.
+# 14 Nov: "moving_traffic" is no longer asked (nearly every crash has traffic around; the question made Qwen end every
+# description with "Other vehicles are still moving past the scene"), and the hazards come AFTER the description in
+# the schema (structured output is generated in schema order: the description is written before the dangers).
+HAZARDS = ["fire", "smoke", "fuel_leak", "vehicle_overturned", "tanker_or_hazmat"]
+HAZARD_VALUES = ("yes", "no", "unsure")
+PROMPT_VERSION = "2026-11-14b"  # part of Gemini's answer cache key: answers to an older prompt are not reused
+
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -62,8 +71,11 @@ SCHEMA = {
         "visibility_problems": {"type": "array", "items": {"type": "string"}},
         "evidence": {"type": "string"},
         "description": {"type": "string"},
+        "hazards": {"type": "object", "properties": {k: {"type": "string", "enum": list(HAZARD_VALUES)}
+                                                     for k in HAZARDS}, "required": HAZARDS},
     },
-    "required": ["accident", "confidence", "indicators", "incident_type", "severity", "evidence", "description"],
+    "required": ["accident", "confidence", "indicators", "incident_type", "severity", "evidence", "description",
+                 "hazards"],
 }
 
 SYSTEM = (
@@ -111,7 +123,8 @@ class Verification:
     @property
     def status_text(self) -> str:
         if self.decided_by == "gemini" and self.status == "verified":
-            return "Verified by AI (Gemini second opinion)"
+            alone = [o.get("by") for o in self.opinions] == ["gemini"]  # no local model (a CPU server)
+            return "Verified by AI (Gemini)" if alone else "Verified by AI (Gemini second opinion)"
         if self.decided_by == "both" and self.status == "verified":
             return "Verified by both AIs (local + Gemini)"
         return STATUS_TEXT.get(self.status, self.status)
@@ -259,14 +272,36 @@ def measured_facts(incident: dict) -> list[str]:
 
 
 ABSENT = re.compile(r"^(no|there (is|are) no|nothing|neither)\b", re.I)
+# "Other vehicles are still moving past the scene.", "Traffic continues to flow around the crash."
+PASSING = re.compile(r"\b(traffic|vehicles|cars)\b[^.]*\b(moving|passing|driving|flowing|continu\w*)\b", re.I)
+# "A white van and a black SUV are nearby, suggesting a collision." (the solo cyclist fall, 10 + 14 Nov)
+GUESS = re.compile(r"\bsuggest(s|ing)?\b", re.I)
 
 
 def clean_description(text: str) -> str:
     """For a confirmed accident: drops filler sentences about what is NOT there ("No visible smoke or fire.", "No
-    people are helping."), which small models add despite being asked not to. Kept: "no other vehicle is involved"."""
+    people are helping."), which small models add despite being asked not to. Kept: "no other vehicle is involved".
+    Also drops sentences about the traffic passing by and guesses ("..., suggesting a collision")."""
     parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+", text.strip()) if p.strip()]
-    keep = [p for p in parts
-            if not (ABSENT.match(p) or re.search(r"\bclear of\b", p, re.I)) or "involved" in p.lower()]
+    def filler(p: str) -> bool:
+        if "involved" in p.lower():
+            return False
+        if ABSENT.match(p) or re.search(r"\bclear of\b", p, re.I) or GUESS.search(p):
+            return True
+        return bool(PASSING.search(p)) and not re.search(r"collid|crashed|\bhit\b|damag|struck|overturn|fell|fallen", p, re.I)
+    keep = [p for p in parts if not filler(p)]
+    return " ".join(keep or parts[:1])
+
+
+MOTOR = re.compile(r"\b(cars?|vans?|suvs?|trucks?|lorr(y|ies)|bus(es)?|sedans?|hatchbacks?|pickups?)\b", re.I)
+
+
+def solo_fall_description(text: str) -> str:
+    """The AI itself called it a two_wheeler_fall (no other road user caused it), yet the 4B model still writes "A white
+    van and a black SUV are nearby, showing signs of contact and damage" for the solo cyclist fall (10 + 14 Nov): its
+    own sentences about cars / vans contradict its classification, so they are dropped (not "no car is involved")."""
+    parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+", text.strip()) if p.strip()]
+    keep = [p for p in parts if not MOTOR.search(p) or re.search(r"\b(no|not|none)\b|involved", p, re.I)]
     return " ".join(keep or parts[:1])
 
 
@@ -306,11 +341,19 @@ def build_prompt(keyframes: list[Keyframe], incident: dict, scene: str = "") -> 
         "incident_type, vehicles_involved, people_on_road, injured_person_visible, fire_or_smoke, lanes_blocked, "
         "severity, visibility_problems, evidence (one short sentence: what exactly you see that supports your "
         "answer), description (1-3 short, plain sentences for an emergency dispatcher: who is involved, where they "
-        "are and in what state, e.g. \"A cyclist is lying in the road next to a fallen bicycle.\").\n"
+        "are and in what state, e.g. \"A cyclist is lying in the road next to a fallen bicycle.\"), hazards.\n"
         "Rules for the description: describe only what is visible. Say that a vehicle hit someone only if the "
         "images show the contact; otherwise say the cause is not visible. A cyclist or motorcyclist who fell with "
-        "no other road user touching them is a two_wheeler_fall, even if cars pass nearby. Mention damage only if "
-        "it is clearly visible. Do not list things that are absent (no \"no smoke or fire\")."
+        "no other road user touching them is a two_wheeler_fall, even if cars pass nearby: do not guess a collision "
+        "from vehicles that are only nearby. Mention damage only if it is clearly visible. Do not list things that "
+        "are absent (no \"no smoke or fire\") and do not describe the traffic passing by.\n"
+        "hazards, for people who may be sent to help (yes / no / unsure each). Answer yes only for what you can "
+        "point to in an image: fire = flames; smoke = a plume of smoke rising from a vehicle (dust or debris thrown "
+        "up by the impact, exhaust and haze are not smoke); fuel_leak = liquid running or pooling under a damaged "
+        "vehicle; vehicle_overturned = a car, van, truck or bus lying on its side or roof (a fallen bicycle or "
+        "motorcycle is not an overturned vehicle, nor is a car standing at an angle); tanker_or_hazmat = a tanker or "
+        "a vehicle with orange hazard plates. Answer unsure only when the images are too small, dark or blurry to "
+        "tell."
     )
     return "\n".join(lines)
 
@@ -563,8 +606,19 @@ def normalize(r: dict) -> dict:
     out["description"] = str(out.get("description") or "")
     if out.get("accident") == "yes":  # for a "no", what is absent IS the answer
         out["description"] = clean_description(out["description"])
+        if out["incident_type"] == "two_wheeler_fall":
+            out["description"] = solo_fall_description(out["description"])
+    if isinstance(out.get("hazards"), dict):  # yes / no / unsure; booleans from a loose model count too
+        hz = out["hazards"]
+        out["hazards"] = {k: ("yes" if hz.get(k) is True else "no" if hz.get(k) is False
+                              else str(hz.get(k) or "unsure").lower().strip()) for k in HAZARDS}
+        out["hazards"] = {k: v if v in HAZARD_VALUES else "unsure" for k, v in out["hazards"].items()}
+    else:
+        out.pop("hazards", None)  # an older answer (cached, or a simplified request): community/safety.py copes
     if isinstance(out.get("indicators"), dict):
         out["indicators"] = {k: bool(out["indicators"].get(k, False)) for k in INDICATORS}
+        if out["incident_type"] == "two_wheeler_fall" and out.get("accident") == "yes":
+            out["indicators"]["vehicles_touching"] = False  # a fall with no other road user: nothing touched
         out["indicators_text"] = [INDICATOR_TEXT[k] for k in INDICATORS if out["indicators"][k]]
     else:
         out.pop("indicators", None)

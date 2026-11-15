@@ -337,7 +337,269 @@ trained on ACCIDENT itself - both need a team decision.
 - Chosen with the team for the sponsor challenges: Vultr cloud GPU as the main setup (detection + Qwen on the server,
   laptops only open the dashboard), Gemini API as a second opinion when Qwen is unsure or says no, Tiger Data
   (TimescaleDB) for the traffic/incident history. Auth0: NOT wanted (user, 13 Nov) - at most an optional operator
-  password from `.env`.
+  password from `.env`. 14 Nov: the hackathon's Vultr credits give CPUs only, no GPU (see below).
+
+## Vultr CPU-only server (14 Nov 2026)
+The organisers: Vultr gives only CPU plans. The user creates a Shared/Dedicated CPU instance (Frankfurt, 4 vCPU / 8 GB
+or 2 / 4, Ubuntu 24.04). Measured in the container (2 cores): YOLO26n ONNX 640 ~65 ms/frame, YOLO26s ~200 ms;
+accident.mp4 at 10 fps in real time (--web): yolo26n confirmed at +3.4 s with 0 skipped frames, yolo26s skipped 74
+frames and confirmed nothing. Qwen3-VL on a CPU = minutes per incident, so no Ollama there: Gemini is the only AI check.
+- `deploy/vultr/setup.sh` finds the server kind (`nvidia-smi` works -> GPU as before; else CPU; `CPU=1` forces it; an
+  NVIDIA card without a driver stops with a message): CPU = requirements.txt only (no PyTorch), `download_models.py
+  --cpu` (yolo26n/s ONNX; the script now exits 1 if a download fails), no Ollama, `.env` defaults VS_MODEL
+  yolo26n.onnx (yolo26s from 8 cores) / VS_IMGSZ 640 / VS_FPS 10 / VS_AI gemini / VS_HOST_LABEL "a Vultr cloud server
+  (CPU)" (only replacing empty or GPU defaults). It asks for GEMINI_API_KEY, TIGER_DATABASE_URL and VS_OPERATOR_PASSWORD
+  when empty, hidden (`read -s`, only on a terminal), and writes .env through Python (`env_set`, values with / & ? @).
+  `.env` stays owned by `vs` (config.py reads it as that user). fonts-dejavu-core for the PDF.
+- `start.sh`: VS_MODE `present` (VS_PRESENT_CLIP accident.mp4, VS_PRESENT_SECONDS 12.5, `--community-demo` = waits for
+  Start, VS_PRESENT_LINGER 1800 s, then waits again), `live`, `demo`; VS_FPS -> --target-fps; VS_AI gemini (or auto
+  without Ollama) -> --no-vlm. `deploy/vultr/mode.sh present|live|demo|restart` switches/restarts. update.sh skips
+  requirements-gpu on a CPU server.
+- Gemini alone (`--no-vlm` + key): `SecondOpinionVerifier(None, gemini)` returns Gemini's verdict with one opinion and
+  `decided_by: gemini`, no "local AI could not run" note; `GeminiVerifier.alone` (run.py) -> "the only AI check";
+  status_text "Verified by AI (Gemini)"; no "second opinion" line in the alert / PDF row "Gemini"; dashboard: "AI
+  ASSESSMENT · GEMINI", banner/journal without "(the local AI was not sure)", System row shows Gemini, pill "CLOUD CPU
+  PROCESSING" (from the host label); main page steps say "server's processor" / "Gemini checks". run.py warns when no
+  AI check exists at all. E2E in the container (fake Gemini, Playwright): wait -> Start -> confirmed -> Gemini verified.
+- Repo is private: the server clones with a read-only deploy key (README "Cloud"). Clips go by scp. Rehearse the
+  presentation once on the server: Gemini's answer is cached per clip + impact time (runs/gemini_cache).
+- First real install (14 Nov, user's server: Shared CPU vc2-4c-8gb, Frankfurt, Ubuntu 24.04.5, ONNX Runtime 1.32):
+  the user copied the code with `git archive` + scp instead of the deploy key (no git on the server: update.sh's
+  `git pull` won't work, re-copy instead). The user's Windows git has autocrlf, so the archive had CRLF in every text
+  file without an eol=lf attribute: `.env` (from .env.example) ended each value in \r -> keys "already set", CPU
+  defaults not applied, VS_DOMAIN "\r" -> broken Caddyfile -> `caddy` failed (set -e stopped setup before ufw and the
+  service). 112 tests passed anyway (Python/YAML don't mind CRLF). Fix: `sed -i 's/\r$//' .env` + rerun with
+  RUN_TESTS=0; setup.sh now strips \r from .env itself (and env_get), mode.sh too, and `.gitattributes` keeps
+  .env.example LF.
+- Then it ran (demo mode, Tiger connected, Gemini alone) but the user saw "a bit of lag" in the browser. The crisp
+  stream sent the buffer's full-size JPEG (1280x720 q85 ~183 KB = ~13 Mbit/s at 10 fps; Giroc 1920 px ~260 KB) per
+  long-poll over the internet. New `run.py --stream-width / --stream-quality` (LiveHub raw_max_width / raw_quality;
+  the frame is then encoded on demand by the server thread instead of reusing the buffer JPEG): start.sh passes
+  VS_STREAM_WIDTH 960 / VS_STREAM_QUALITY 70 by default -> ~67 KB per frame; the overlay keeps source pixels, so
+  the boxes still land right (checked with Playwright). Laptop runs unchanged (default 0 = as before).
+- Ollama on the server's CPU = minutes per check (no). User: "the laptop analyses, Vultr keeps the site on" ->
+  `mode.sh laptop`: `systemctl disable --now visionsentinel` (port 8080 free, survives reboots) + prints the laptop
+  commands; Caddy is unchanged and forwards to 127.0.0.1:8080, which an `ssh -N -R 8080:127.0.0.1:8080` tunnel from the
+  laptop fills (sshd default: binds the server's loopback only). The laptop run sets `VS_PUBLIC_URL` (PowerShell
+  `$env:`, environment beats .env) to the sslip URL so the QR / pushes / help links use public HTTPS (phones need no
+  shared Wi-Fi; GPS on the help page works). Default host label "this laptop" -> pill "LOCAL PROCESSING" (true).
+  The server's volunteer list is separate from the laptop's. `mode.sh present|live|demo` re-enables the service;
+  `restart` in laptop mode only explains. Not tested end to end (no sshd in the container); the tunnel is plain
+  OpenSSH (the Windows client supports -R).
+- Hardening of laptop mode (user: "more solid, keep the local AI"; the laptop's Ollama has qwen3-vl:4b-instruct and
+  qwen3-vl:4b, no custom model - "auto" picks the instruct one; Qwen is pre-trained, we only prompt/evaluate it):
+  `deploy/vultr/laptop.ps1 -Server <ip> [-Live]` (VS_PUBLIC_URL from the IP, Ollama check, opens `tunnel.ps1` once in its
+  own window - Win32_Process check -, runs the analysis with --stream-width 960 / --stream-quality 70 and
+  --community-demo + --max-seconds 12.5 for the clip); `tunnel.ps1` (key check with BatchMode first, then a loop:
+  ssh -N -T BatchMode ServerAlive 15x3 ExitOnForwardFailure, again 5 s after any exit); ssh key on the laptop
+  (ssh-keygen + `type ... | ssh ... authorized_keys`). Server: `gateway.sh` (setup.sh step 7 and mode.sh laptop call
+  it) renders the Caddyfile (now with `handle_errors 502 503 504` -> `deploy/vultr/offline.html`, a RO+EN
+  "reconnecting" page that polls /api/state and reloads) after `caddy validate`, and sets sshd ClientAliveInterval 15 /
+  CountMax 3 (sshd_config.d/60-visionsentinel.conf, checked with sshd -t) so a dead tunnel frees port 8080 in ~45 s.
+  Checked: Caddy 2.10 validate + run (502 -> offline page; upstream back -> proxied; Playwright: the page reloads
+  itself), both .ps1 parse clean in pwsh 7.4, tunnel.ps1 loop with a fake ssh (no key -> exit 1; drops -> retries).
+  Not checked: a real ssh -R tunnel (no sshd in the container) and Windows PowerShell 5.1 itself.
+- First real laptop-mode run (14 Nov evening): `mode.sh laptop` OK (gateway: the reconnecting page showed while the tunnel
+  was down). The tunnel window launched by laptop.ps1 showed nothing and never connected; the server had nothing on
+  8080. Fix: `ssh -n` (stdin from /dev/null) + no stderr redirect on the key check (Windows' ssh can wait on the
+  console), and a "checking the ssh key" line; then tunnel.ps1 connected (try 1) and the public site worked.
+  Then "horribly slow" through sslip: the laptop sent ~25 full frames/s (1280 px, ~180 KB = way over a home upload)
+  per viewer up the tunnel and back. New `--remote-width/--remote-quality/--remote-fps` (LiveHub remote_*): requests
+  with X-Forwarded-For (Caddy adds it; the tunnel keeps it) get `_encode_remote` (cached per frame id, made from the
+  frame itself - run.py now always passes image=frame) and are rate-limited by the publish time of the `after` id;
+  local browsers unchanged. laptop.ps1: 800 px / q60 / 10 fps (measured through a real Caddy: 40 KB at 10 fps vs 177 KB
+  direct). Advice: the projector uses http://localhost:8080; sslip is for the phones.
+
+## Nobody sent into danger: safety levels for volunteers (14 Nov 2026)
+Jury feedback: "a burning car must not draw volunteers in; don't put more people in danger"; the user added: sign-up
+with an own-responsibility agreement and a first-aid certificate declaration. Approved: "do all of it".
+- `verify/vlm.py`: `HAZARDS` (fire, smoke, fuel_leak, vehicle_overturned, tanker_or_hazmat, moving_traffic), each
+  yes / no / unsure, in SCHEMA (required) + the prompt (Qwen and Gemini share it); `normalize` maps booleans, fills a
+  missing key with "unsure", drops `hazards` from older answers (cached Gemini answers, simplified requests).
+- `community/safety.py` (`assess(result, unsure)` -> `SafetyDecision(level, reasons)`): hold = any of fire / smoke /
+  fuel_leak / overturned / tanker "yes", or `fire_or_smoke` / the smoke_or_fire indicator (older answers); trained =
+  severity severe, or a hold hazard "unsure" (`community.hazard_unsure`: trained default, hold, help);
+  moving_traffic "yes" = a caution on the help level (first real run: Qwen said moving_traffic yes for accident.mp4,
+  which made it trained-only - too strict, nearly every crash has traffic around), "unsure" changes nothing. `became_dangerous()` for STOP. RO/EN reason texts.
+- `community/alerts.py`: only `accepted_terms` volunteers; trained -> first_aid only (title "First-aid help needed",
+  body "Caution: ..."); hold -> `_hold_message` "do not go there" (no directions; only Call 112) to the volunteers in
+  range, or nobody with `hold_notice: false`; `max_going` (3) -> one "enough people" push to those not going;
+  `incident.rechecked` -> `recheck()` -> one STOP push to all recipients when a new hold danger appears; help_info
+  gives level / level_reasons / stopped / enough, and `texts.hold_steps` for hold or stopped. Events
+  community.alerted (+level, safety), community.stopped, community.enough.
+- `incidents/manager.py`: `recheck_s` (run.py sets it when the community alerter is active) -> after a verified
+  verdict, second looks at last_ts + 30 / 90 s: keyframes around now (impact_ts = ts - 2, `recheck: True`), the same
+  verifier, `incident.rechecked` with the result. Clips: media time stops at the end, so no second looks there.
+  `look_futures` kept apart from `ai_futures` (finish() cancels them).
+- Sign-up (`static/volunteer.html`): card "3. Your safety and your responsibility" (5 points), required "I am at least
+  18 and accept the terms, on my own responsibility", optional "I hold a valid first-aid certificate" (+ note: only
+  they get the serious cases), the privacy consent; POST needs `accept_terms: true` (else 400); the registry stores
+  `terms` (= community.terms_version) + `terms_at`.
+- Help page: a red / amber / green notice (STOP, hold, trained, enough); hold / STOP hide "Can you help?", Directions
+  and Waze and set the title "Do not go there". Dashboard case file: "VOLUNTEERS HELD BACK" (red) / "FIRST-AID
+  VOLUNTEERS ONLY" (amber) / STOP line / enough line; journal lines for held / stopped / enough / second look.
+  Tiger: `vs_incidents.volunteer_policy` text. Terminal lines for all of them.
+- Tests: `tests/test_safety.py` (20: the rules incl. older answers and the unsure setting, terms required, legacy
+  sign-ups not called, trained-only, hold notice / silence, enough once, STOP once, the manager's second look);
+  test_community registrations now pass terms. 134 in total. Playwright: sign-up refuses without the terms, help pages
+  for hold / trained / STOP look right on a phone. Not checked with the real Qwen / Gemini: whether they answer the
+  hazards sensibly (a small model saying "unsure" often would send accident.mp4 to first-aiders only; the dashboard
+  shows the reason, and `community.hazard_unsure: help` relaxes it).
+- The volunteers counter (user: "goes up on subscribe, not down on unsubscribe"): unsubscribing in the ntfy app does
+  not tell our server; only the sign-up page's "Unsubscribe me" removes a sign-up, and only from the registry it was
+  made in (the laptop's and the server's lists are separate). Now the registry drops sign-ups without terms when it
+  loads (`dropped`, printed by run.py), and `scripts/reset_volunteers.py` (app stopped) moves the list to
+  `community/volunteers-<time>.bak.json` for a clean count before the presentation (no deletion).
+
+## Too strict, and weaker detection in laptop mode (14 Nov 2026, late evening)
+User: "detection and description got weaker since Vultr and the danger rules; I saw 66/100 and Gemini was not called;
+the cyclist video said you can't go, but it wasn't that serious". Found on the laptop's runs:
+- Frames skipped in real time: accident.mp4 136/376, bikecrash 313/810, KJdY (1080p) 577/962 -> KJdY peaked at 0.61
+  (COLLISION + STOPPED_ABRUPT, expired; the 8 Nov benchmark at 15 fps: 0.92 with HARD_BRAKE + LEFT_AT_SCENE). Every
+  stage was ~2x slower than on 13 Nov (detect 27-31 vs 19 ms, quality/events too: probably battery / power mode) and
+  laptop.ps1 passed no --target-fps (30 fps clips) and wrote annotated.mp4 (libx264 per frame: 13 ms at 720p, 19 ms at
+  1080p on 2 cores). laptop.ps1 now: `-Fps 15` -> --target-fps for clips, `--no-video`. Replay of KJdY in real time with
+  the laptop's cached detections + an emulated cost: 62 ms/frame -> 0 skipped, 0.92 confirmed; 80 ms -> 74 skipped,
+  confirmed (plus an extra 0.74 suspicion). The confirmation threshold is unchanged (0.70 + aftermath, or 0.90):
+  below it no AI is asked at all; Gemini only after a confirmed incident that Qwen did not verify (or a danger, below).
+- Hazards made it worse: the bicycle fall had `vehicle_overturned: yes` (the fallen bike) -> hold; accident.mp4 had
+  "overturned" (21:18) and "smoke" (21:28) -> hold; the question also brought back "a white van and a black SUV are
+  nearby, suggesting a collision" for the solo fall and "Other vehicles are still moving past the scene" everywhere.
+  Fixes: `moving_traffic` no longer asked; hazards AFTER the description in SCHEMA (generated in schema order) and in
+  the prompt, with tighter definitions (impact dust is not smoke, a fallen bike / a car at an angle is not overturned);
+  `clean_description` drops passing-traffic sentences and "suggesting ..." guesses; `PROMPT_VERSION` in Gemini's cache
+  key. `safety.py`: hold = fire / fuel_leak / tanker only (+ older answers' fire_or_smoke); smoke / overturned "yes" ->
+  trained, "unsure" -> a caution at help level; a two_wheeler_fall ignores overturned (texts.what_happened too); STOP
+  also when smoke appears in a later look. `gemini.check_hazards`: with `when: unsure`, a verified local answer that
+  reports a danger "yes" is checked by Gemini: same answer stands, different -> "unsure", Gemini yes -> its description
+  (decided_by both); Gemini unavailable / answer without hazards -> local stands + "dangers were not double-checked".
+  The fire_or_smoke / smoke_or_fire flags follow the checked hazards. Tests: 147 (27 safety, 24 gemini).
+  Not yet re-run with the real Qwen / Gemini: `scripts/eval_vlm.py --full` on the bikecrash / accident dossiers.
+- Mobile networks in Romania block sslip.io (block page "Acces neautorizat ... în baza deciziei autorităților"; Safari
+  shows "connection not private" for it). Own name: DuckDNS or a domain -> `gateway.sh "<domain>, <ip>.sslip.io"`
+  (Caddy accepts both names, validated) + `laptop.ps1 -Domain <domain>` (public URL; the tunnel stays on the IP).
+  User's DuckDNS name: visionsentinel.duckdns.org -> 80.240.29.128, gateway.sh run with it + sslip: works on mobile data.
+- After the fixes (22:27 run): the cyclist's hazards all "no" -> help level, but Qwen still wrote "A white van and a
+  black SUV are nearby, showing signs of contact and damage" for its own two_wheeler_fall: `solo_fall_description`
+  drops its sentences about cars / vans (not "no ... involved") and vehicles_touching is false for a solo fall.
+  Dashboard (user): the small "<model> · answered in N s · on <host>" lines under the AI assessment and the
+  per-opinion model lines are gone (errors still shown when the verdict is not "verified").
+- Colours (user: "a vibrant orange instead of the green, everything written in green"): every green in the static site
+  (style.css, community.css, home/join.html, app.js, zones.js) converted by hue: accents / text / buttons / zone outlines
+  -> #ff8c34-ish orange, light green tints -> warm off-white, dark green card / pill / border tints -> low-key warm
+  neutrals (an orange-brown tint would look like the amber "attention" cards). Kept: vehicle boxes on the video
+  (#c9fa89, a data colour; orange would read like the amber / red incident marks) and the traffic chart's teal series.
+
+## One site, two analyses: the demo + the live Giroc camera (14 Nov 2026, night)
+User: "a new section on the site where we always have the Giroc camera; run both at once, the demo and a page with the
+Giroc live" -> "combine them, the Giroc live separate on another page, on the same site". Not the 13 Nov attempt (both
+on the laptop, reverted): the live camera runs on the Vultr server, idle in laptop mode, so no GPU sharing with the
+demo and no shared volunteer file.
+- `deploy/vultr/visionsentinel-live.service` -> `start.sh live-page`: port 8081, `--camera` VS_CAMERA (Giroc), the same
+  .env (yolo26n ONNX, VS_FPS, Gemini alone, Tiger), `--no-community` (the demo owns the volunteers), `--live-url ""`
+  `--demo-url /dashboard`, restarted 30 s after the run stops. `mode.sh laptop` installs (cmp + daemon-reload) and starts
+  it; `mode.sh live-page on|off`; `present|live|demo` stop it (CPU); `mode.sh` alone shows its state.
+- `Caddyfile`: `redir /live(/) -> /live/dashboard`, `handle /live/* { uri strip_prefix /live; reverse_proxy :8081 }`,
+  `handle { reverse_proxy :8080 }`, the same handle_errors page. `offline.html` checks `/live/api/state` under /live/
+  and offers the other analysis when it answers ("Meanwhile: the live Giroc camera / the demo").
+- `gateway.sh "a, b"` saves `VS_DOMAIN=a,b` + `VS_PUBLIC_URL=https://a` (Python env_set), a later call without names
+  uses VS_DOMAIN (mode.sh laptop used to re-render with VS_PUBLIC_URL's name only = sslip only); setup.sh's default
+  VS_PUBLIC_URL takes the first name. Checked with stubs + the real caddy validate.
+- Pages: app.js / zones.js / index.html / zones.html use relative URLs only (`api/state`, `events`, `files/...`,
+  `static/...`, `zones`, `dashboard`; Home stays `/`), so the dashboard works at /dashboard and /live/dashboard;
+  web.py redirects `/dashboard/` to `../dashboard`. run.py `--live-url` / `--demo-url` (default env VS_LIVE_URL /
+  VS_DEMO_URL; "" = none) -> `camera.links`; dashboard nav `#navOther` ("Giroc live camera" with a pulsing red dot, or
+  "Demo"); home.html nav `#navLive` + button `#liveBtn`. laptop.ps1 sets `VS_LIVE_URL=<public>/live/dashboard`
+  (`-NoLivePage` = no link) and prints the address. Favicons' URL-encoded green (%23b0dc87) -> orange too.
+- Checked in the container: two runs (accident.mp4 on 8080 as the demo, bikecrash.mp4 on 8081 as the "live") behind a
+  real Caddy with this Caddyfile; Playwright: home shows the link -> /live/dashboard shows the 8081 run with frames ->
+  "Demo" back -> /dashboard = 8080; /live/zones loads; demo stopped -> the reconnecting page offers /live/dashboard.
+  Not checked: the real Giroc stream from Frankfurt (the town hall's CDN), the server's CPU with Giroc's 2688x1520
+  frames, systemd itself. Tests: test_web (no absolute URLs in the dashboard files, the redirect, links in the state).
+
+## Box colours, approximate km/h (15 Nov 2026, night)
+- User: "pedestrians green, two-wheelers orange, cars blue, the accident a darker red". app.js COL: vehicle #4da3ff,
+  two_wheeler #ff9a2e, person #3ee07a, incident (accident) #c1121f, candidate / possible + impact markers #e5484d
+  (dashed until confirmed); chips get white text on dark colours (`inkFor`, luminance < 0.2); style.css --veh/--two/
+  --ped (legend); viz/overlay.py COLORS (BGR) the same. The old amber incident marks would read like two-wheelers.
+- User: "where does L/s come from, could we approximate km/h?". L/s = box sizes per second, L = sqrt(w*h) of the box
+  (depth-independent, no calibration): the rules keep it. Labels show `~N KM/H` = v x TYPICAL_SIZE_M[label] x 3.6
+  (`analysis/kinematics.py`: car 2.5 m, truck 4.5, bus / tram 5, motorcycle 1.5, bicycle 1.4, person 0.9; same table
+  in app.js SIZE_M); unknown labels keep L/s. Off by up to a third with the viewing angle; a homography (calibration
+  tool, next stages) would make it exact. Journal / signal descriptions still say L/s. Tests: 149.
+- Giroc live page "blocked" on the server (01:24). The user's journalctl: ~2 h fine (load avg 2.3, "camera ok", a few
+  suspicions, `stream reconnected (#N, fresh link)` every ~8.5 min = signed links now live ~10 min), then at 23:12 UTC
+  "Error reading HTTP response: End of file", two reconnects, and from 23:18 UTC only `Connection to
+  tcp://100.116.5.97:8888 failed: Connection timed out` every ~35 s (load 0.01): the page the server got offered only
+  the player's private LAN link (FALLBACK), the resolver took it as a "last resort" and dialled it forever; the
+  dashboard kept the last frame as if live. The user's browser showed the camera live at the same time (cause on
+  camvia's side unknown: rate limit / per-IP answer / a change; the container and the laptop VM can't reach giroc.ro).
+  Fixes: `resolve.py` never returns a private / CGNAT link unless `VS_ALLOW_PRIVATE_STREAMS=1`; a public link in any
+  player wins over a private one in the parent page; "only a private link" -> StreamNotFound "no public stream right
+  now" (the source retries, the page is asked again each time); `resolver.found` lists every link seen and
+  `scripts/check_stream.py` prints them (PRIVATE marked). `source.py` `down_since` / `stalled_for()`; run.py
+  `_watch_stream` thread (live + dashboard): > 8 s without frames -> `stream.down` (hub `camera.stream_down`, reason) +
+  a terminal line; `stream.reconnected` clears it. app.js: amber banner "The camera is not sending a picture right
+  now" + reason, System row "offline, reconnecting", journal line. Tests: test_live (private-only page, allow env,
+  public back; hub state). On the server after the copy (01:38): check_stream.py -> "no public stream", the only
+  link on camvia.io/player/embed.php = http://100.116.5.97:8888/cam1/index.m3u8 (PRIVATE), while the user's browser
+  played the camera. So camvia answers the server differently now (it worked from Frankfurt for 2 h: a per-address
+  limit after ~20 link requests, or a block of data-centre addresses). The source now asks a page without a public
+  stream again every 2 min (not 30 s), and start.sh live-page waits 120 s after a run that stopped within a minute.
+  Next: the same check from the laptop (a home address in Romania) to tell "per address" from "changed page".
+
+## The web report (15 Nov 2026, night)
+User: "use this template for the report (13-sentinel-orange.html), mostly dark red instead of orange, only the logo
+orange, and the speeds in km/h in 'why the alarm was raised'". The template was a design preview built from the
+accident.mp4 dossier of 01:45 (8 embedded JPEGs, 2 MB). Now `incidents/report_html.py` writes `report.html` in every
+dossier (DossierWriter._finish, after the PDF, before the manifest; rewritten with the AI's verdict; errors only go to
+report_error.txt), CSS in `incidents/report_style.css` (the template's, recoloured: --accent #c1121f for lines / dots /
+bars / the big type, --accent-text #e5484d for small text, the logo --brand #ff892c; amber / grey status variants;
+AI cards). Content from incident.json: status (verified by both / local / Gemini, AI unsure, unverified, rejected,
+pending), headline by incident_type ("Road traffic accident.", "Two-wheeler fall."...; "Possible ..." when not verified),
+summary ("Two vehicles. One collision." with the count from the AI's own text - the tracker followed accident.mp4's two
+cars as #9/#13/#15/#18 -; "One cyclist. One fall."), details (camera, GPS, road users involved by incident type, person
+on the ground, dangers incl. "not ruled out", evidence score, impact time, confirmed after), key frames + close-ups
+embedded with the template's viewer, AI opinions (no model ids), the signals timeline with `in_km_h()` (L/s ->
+km/h and L/s² -> m/s² with the size of the first road user named, TYPICAL_SIZE_M; a hint says they are estimates),
+integrity (clip SHA-256 + manifest). Dashboard "Report" opens report.html (report.pdf when there is none). PDF unchanged.
+Checked: the laptop's accident (verified by both) and cyclist dossiers rendered in Chromium (no JS errors, phone width).
+Tests: 152.
+- Then (user): larger text in the dashboard's small parts (legend 11 px, timeline / history axes 10.5, traffic total 14 /
+  11.5, composition 12.5, footers 10.5, Observe -> Assess -> Verify 12, journal 12.5 / 11 / 10.5) and km/h in the
+  journal ("A transparent sequence"), the case file's "Why it raised the alarm" and the last-signal line: app.js
+  `inKmH()` = the report's in_km_h (SIZE_M, first road user named). Integrity explained to the user: tamper evidence,
+  not protection (the CAP alert carries the clip's SHA-1 out at once as an independent copy).
+- Tiger panel (user: "replace 'Road user vanished mid-road' / 'Contact between road users' with something better";
+  chose traffic figures): `#hSignals` now lists, from the hourly continuous aggregate rows (`h.traffic`), road users
+  in 24 h, the busiest hour (HH:00 · total), hard brakes and abrupt stops (24 h total from vs_signals_hourly · per
+  hour of recorded traffic; user: "instead of most in view, the abrupt stops / average hard brakes"), average
+  visibility. The other signal kinds are still in /api/history (`signals`), just not shown.
+- System panel (user: "hide normal traffic - design only -, easier to read, a bit bigger"): app.js `niceDetector()`
+  ("YOLO26 medium · graphics card" / "YOLO26 nano · processor") and `niceAI()` ("Qwen3-VL 4B · ready", "Gemini 3.5
+  Flash-Lite · when the local AI is unsure"); alert delivery "Not set up · alerts kept on this laptop"; the Normal
+  traffic row is `hidden` in index.html (still filled by app.js); .node-row 12 px. Full ids stay in terminal / JSON / PDF.
+  Then: parts separated by " — " instead of " · " in the System rows (`dash()`) and the Tiger figures ("18:00 — 247",
+  "42 — 3.5 per hour"); Stream for a clip = just "Test clip <name>" (no "ended").
+- Event reconstruction (user: "looks nice, but I don't understand what happens there"): `drawLane()` rewritten -
+  a test clip fills the chart from its start (`laneSpan`: live = last 60 s, clip = 0..now, >= 10 s; axis labels in clip
+  time), BEFORE / DURING (impact -> confirmation, dark-red band) / AFTER labels around the newest confirmed accident,
+  the accident marker "Accident #1 · 0:04.9" (red chip), scales "N road users" / "100% visible" on backdrops, red impact
+  dots and white after-impact dots, a hover / tap tooltip (`laneTip`: the sign's name + its text in km/h, the
+  accident's confirmation delay + score, or "N road users in view · the camera sees X% clearly"), a help line under the
+  title, a plainer legend; canvas 150 px.
+- Journal panel: a flex column on wide layouts so the list fills the space next to traffic + system (was max-height
+  560 px + an empty band), thin scrollbar without arrows.
+
+## Giroc live from the laptop (15 Nov 2026, 03:00)
+The laptop's check_stream (a home address in Romania) gets the public b-cdn link (+ the private one, ignored); the
+Vultr server gets only the private one. So `laptop.ps1 -LiveHere` (`-LiveFps 8`): ssh `mode.sh live-page off` on the
+server, a second `tunnel.ps1 -Port 8081` window (its own failure hint: live-page off), and `deploy/vultr/live_here.ps1`
+in its own window: `--camera giroc_cam04.yaml`, yolo26s.pt (else yolo26m) at 960 px, 8 fps, 127.0.0.1:8081,
+`--no-community` (so no second writer of community/volunteers.json - the 13 Nov problem), `--live-url=` /
+`--demo-url=/dashboard` (with "=": Windows PowerShell drops empty "" arguments), remote frames 800 px / q60 / 10 fps,
+loop: again 30 s after a stop, 120 s if it stopped within a minute. `-Live` and `-LiveHere` together = error.
+Not run in the container (no pwsh); the GPU is shared with the demo (lower -LiveFps if the demo detects worse).
 
 ## Next stages (to discuss with the team)
 4. FastAPI + WebSocket backend, SQLite, one process per camera; dashboard with all resources local and an offline

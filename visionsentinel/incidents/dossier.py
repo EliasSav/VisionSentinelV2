@@ -5,6 +5,7 @@ incidents/<camera>_<date-time>_<id>/
   keyframes/*.jpg     the chosen key frames (the clearest ones), with the incident area marked
   incident.json       all the data: signals, score, AI verification, camera, hashes
   report.pdf          a report ready to send / print
+  report.html         the same report as one self-contained web page (key frames embedded; Print / Save PDF)
   alert.cap.xml       an alert in the standard emergency format CAP 1.2 (OASIS)
   manifest.sha256     SHA-256 hashes of the files (proof they were not modified)
 """
@@ -135,6 +136,11 @@ class DossierWriter:
             (folder / "report_error.txt").unlink(missing_ok=True)
         except Exception as e:  # noqa: BLE001 - the report must never block the alert
             (folder / "report_error.txt").write_text(f"The PDF could not be generated: {e}", encoding="utf-8")
+        try:  # the same report as a web page (the team's template): what the dashboard opens
+            from .report_html import write_html
+            write_html(folder / "report.html", record, folder)
+        except Exception as e:  # noqa: BLE001 - the report must never block the alert
+            (folder / "report_error.txt").write_text(f"The HTML report could not be generated: {e}", encoding="utf-8")
         write_cap(folder / "alert.cap.xml", record, folder, exercise=not self.live)
         lines = []
         for p in sorted(folder.rglob("*")):
@@ -322,8 +328,8 @@ def write_pdf(path: Path, rec: dict, folder: Path) -> None:
         ("AI verification", f"{ver.get('status_text', '-')}" + (f" · {ver.get('model')} in {ver.get('latency_s', 0):.1f} s"
                                                             if ver.get("model") and vr else "")
          + (f" · {ver.get('error')}" if ver.get("error") else "")),
-        *[(f"{'Gemini (second opinion)' if o.get('by') == 'gemini' else 'Local AI'}", opinion_line(o))
-          for o in (ver.get("opinions") or [])],
+        *[(("Gemini" if len(ver.get("opinions") or []) == 1 else "Gemini (second opinion)") if o.get("by") == "gemini"
+           else "Local AI", opinion_line(o)) for o in (ver.get("opinions") or [])],
         ("Incident type", vr.get("incident_type_text", "-")),
         ("Estimated severity", vr.get("severity_text", "-")),
         ("Vehicles involved", vr.get("vehicles_involved", "-")),

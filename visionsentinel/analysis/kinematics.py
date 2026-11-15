@@ -15,6 +15,19 @@ import numpy as np
 from ..perception.tracker import Track
 
 
+# Shown to people as an APPROXIMATE km/h (the rules keep L/s, which needs no calibration): L = sqrt(w*h) of the box, so
+# a typical road user of each kind measures about this many metres (a car seen from a CCTV mast: box ~4 x 1.6 m;
+# a pedestrian 0.5 x 1.7 m). Off by up to a third depending on the angle; a calibrated camera (homography) would be
+# exact. Same table in server/static/app.js (SIZE_M).
+TYPICAL_SIZE_M = {"car": 2.5, "truck": 4.5, "bus": 5.0, "tram": 5.0, "motorcycle": 1.5, "bicycle": 1.4,
+                  "person": 0.9}
+
+
+def approx_kmh(label: str, speed_ls: float) -> Optional[float]:
+    size = TYPICAL_SIZE_M.get(label)
+    return None if size is None else speed_ls * size * 3.6
+
+
 @dataclass
 class Motion:
     speed: float  # L/s

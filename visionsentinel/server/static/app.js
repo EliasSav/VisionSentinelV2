@@ -18,9 +18,31 @@ const SIGNAL = {
   STOPPED_ABRUPT: "Vehicle left stopped", PERSON_DOWN: "Person down", PEOPLE_AROUND: "People next to the vehicles",
   OBJECT_ON_ROAD: "Something left on the road", LEFT_AT_SCENE: "Vehicle left at the impact spot",
 };
-// overlay palette (matches the legend in style.css)
-const COL = { vehicle: "#c9fa89", two_wheeler: "#7bdce3", person: "#d6b8ff", lost: "#9aa7ae", incident: "#ffcf4a",
-  candidate: "#f6c16b", rejected: "#9aa7ae", impact: "#f6c16b", aftermath: "#e9f0f3" };
+// overlay palette (matches the legend in style.css and viz/overlay.py): vehicles blue, two-wheelers orange, people
+// green; an accident dark red, a possible one a lighter red (dashed until confirmed)
+const COL = { vehicle: "#4da3ff", two_wheeler: "#ff9a2e", person: "#3ee07a", lost: "#9aa7ae", incident: "#c1121f",
+  candidate: "#e5484d", rejected: "#9aa7ae", impact: "#e5484d", aftermath: "#e9f0f3" };
+// km/h, approximate: L/s (the rules' unit, box sizes per second) x a typical size in metres (kinematics.TYPICAL_SIZE_M)
+const SIZE_M = { car: 2.5, truck: 4.5, bus: 5.0, tram: 5.0, motorcycle: 1.5, bicycle: 1.4, person: 0.9 };
+const speedText = (t) => t.v < 0.3 ? "STOPPED"
+  : SIZE_M[t.label] ? `${Math.round(t.v * SIZE_M[t.label] * 3.6)} KM/H` : `${t.v.toFixed(1)} L/s`;
+// the signals' texts ("Hard brake: car #1 from 3.1 to 0.3 L/s (deceleration 3.3 L/s²)") in km/h and m/s², with the
+// size of the first road user named (a car if none): the same as the report (incidents/report_html.in_km_h)
+const NAMED = /\b(car|truck|bus|tram|motorcycle|bicycle|person)\s*#\d+/i;
+function inKmH(text) {
+  if (!text || !text.includes("L/s")) return text || "";
+  const m = NAMED.exec(text), size = SIZE_M[m ? m[1].toLowerCase() : "car"] || 2.5;
+  const kmh = (v) => Math.round(parseFloat(v) * size * 3.6);
+  return text.replace(/(\d+(?:\.\d+)?)\s*L\/s(?:²|\^2)/g, (_, v) => `${(parseFloat(v) * size).toFixed(1)} m/s²`)
+    .replace(/(\d+(?:\.\d+)?)\s+to\s+(\d+(?:\.\d+)?)\s*L\/s/g, (_, a, b) => `${kmh(a)} to ${kmh(b)} km/h`)
+    .replace(/(\d+(?:\.\d+)?)\s*L\/s/g, (_, v) => `${kmh(v)} km/h`);
+}
+// dark chips (the accident red) get light text
+const inkFor = (hex) => {
+  const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => {
+    v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] < 0.2 ? "#ffffff" : "#1b1613";
+};
 const NAME = { vehicle: "VEHICLE", two_wheeler: "TWO-WHEELER", person: "PEDESTRIAN" };
 
 const state = { camera: {}, stats: {}, series: [], incidents: new Map(), events: [], finished: false,
@@ -49,7 +71,7 @@ const sec = (x) => `${(+x).toFixed(1)} s`;
 
 // ---------------------------------------------------------------- connection
 function connect() {
-  const es = new EventSource("/events");
+  const es = new EventSource("events");
   es.addEventListener("open", () => setLink(true));
   es.addEventListener("error", () => setLink(false));
   es.addEventListener("state", (m) => loadState(JSON.parse(m.data)));
@@ -108,7 +130,10 @@ function onEvent(e, live) {
     const inc = state.incidents.get(e.incident_id);
     if (inc) {
       const c = inc.community || {};
-      inc.community = { ...c, counts: e.counts || c.counts, demo: e.demo ?? c.demo };
+      inc.community = { ...c, counts: e.counts || c.counts, demo: e.demo ?? c.demo, level: e.level ?? c.level,
+                        safety: e.safety ?? c.safety,
+                        stopped: t === "community.stopped" ? (e.reasons_text || "a new danger") : c.stopped,
+                        enough: t === "community.enough" ? true : c.enough };
     }
     refreshCommunity();
   } else if (t === "incident.reported") {
@@ -127,6 +152,11 @@ function onEvent(e, live) {
   } else if (t === "run.waiting" || t === "run.started") {
     state.camera.waiting = t === "run.waiting";
     renderAll();
+  } else if (t === "stream.down" || t === "stream.reconnected") {
+    // a live camera that stopped delivering: say so, instead of showing the last picture as if it were live
+    if (t === "stream.down") state.camera.stream_down = { reason: e.reason, wall: e.wall };
+    else delete state.camera.stream_down;
+    renderAll();
   }
   logLine(e);
   if ((t.startsWith("incident.") || t.startsWith("community.")) && live) renderAll();
@@ -134,7 +164,7 @@ function onEvent(e, live) {
 
 async function refreshFiles() {
   try {
-    const s = await (await fetch("/api/state")).json();
+    const s = await (await fetch("api/state")).json();
     for (const i of s.incidents || []) {
       const mine = state.incidents.get(i.id);
       if (mine) { mine.files = i.files; mine.folder = i.folder; }
@@ -176,13 +206,17 @@ function incidentKind(inc) {
 }
 function lastSignal(inc) {
   const s = [...(inc.signals || [])].sort((a, b) => b.ts - a.ts)[0];
-  return s ? s.description : "";
+  return s ? inKmH(s.description) : "";
 }
 
 function status() {
   const st = state.stats, flags = st.flags || [], vis = st.visibility;
   const alarmInc = activeAlarm(), sus = suspected();
   if (!state.connected && st.ts == null) return { tone: "muted", feed: "CONNECTING", detail: "Waiting for the dashboard server", title: "Connecting to the camera.", text: "The page reconnects by itself.", stage: 0 };
+  const down = state.camera.stream_down;
+  if (down && !alarmInc) return { tone: "amber", feed: "CAMERA STREAM OFFLINE · RECONNECTING", detail: down.reason || "",
+    title: "The camera is not sending a picture right now.", stage: 0,
+    text: `${down.reason ? down.reason.charAt(0).toUpperCase() + down.reason.slice(1) + ". " : ""}VisionSentinel asks for the stream again every 30 s and carries on by itself; the picture below is the last one received.` };
   if (state.camera.waiting) return { tone: "amber", feed: "READY · WAITING FOR START", detail: state.camera.clip || "", title: "Ready. The clip starts when you press Start.",
     text: "Give the audience time to scan the QR code on the main page and subscribe, then press Start.", stage: 0 };
   if (alarmInc && learning()) return { tone: "amber", inc: alarmInc, action: "Open case", stage: 1, feed: "LEARNING · WOULD HAVE ALERTED", detail: incidentKind(alarmInc),
@@ -197,7 +231,7 @@ function status() {
     const maybe = { ...base, tone: "amber", action: "Open case" };
     if (!v && isAccident(alarmInc)) return { ...base, feed: "ACCIDENT CONFIRMED", title: "Accident detected.", text: facts };
     if (!v) return { ...maybe, feed: "POSSIBLE ACCIDENT · AI CHECKING", title: "Possible accident. The local AI is checking.", text: `${facts} The clearest frames are being checked now; it becomes an alarm only if the AI agrees.` };
-    if (v.status === "verified") return { ...base, feed: "AI VERIFICATION COMPLETE", title: v.decided_by === "gemini" ? "Accident confirmed by Gemini (the local AI was not sure)." : v.decided_by === "both" ? "Accident confirmed by both AIs (local + Gemini)." : "Accident confirmed by the local AI.", text: desc };
+    if (v.status === "verified") return { ...base, feed: "AI VERIFICATION COMPLETE", title: v.decided_by === "gemini" ? (geminiAlone() ? "Accident confirmed by Gemini." : "Accident confirmed by Gemini (the local AI was not sure).") : v.decided_by === "both" ? "Accident confirmed by both AIs (local + Gemini)." : "Accident confirmed by the local AI.", text: desc };
     if (v.status === "needs_review") return { ...maybe, feed: "POSSIBLE ACCIDENT · AI UNSURE", title: "Possible accident. The AI is not sure.", text: `${desc} The report says so; volunteers are only asked to help with a sure accident.` };
     return { ...maybe, feed: "POSSIBLE ACCIDENT · AI UNAVAILABLE", title: "Possible accident. The AI check was not available.", text: `${desc} The report went out without an AI check.` };
   }
@@ -220,6 +254,8 @@ function status() {
 // ---------------------------------------------------------------- rendering
 function renderAll() { renderKpis(); renderTraffic(); renderSystem(); renderStatus(); renderCase(true); }
 
+// no local model on this server (a CPU server): Gemini alone checks the incidents
+function geminiAlone() { return state.camera.verifier === "Gemini only"; }
 function host() { return (state.camera && state.camera.host) || "this laptop"; }
 
 
@@ -302,30 +338,67 @@ function renderTraffic() {
   $("nowTracked").textContent = `${st.tracks ?? 0} in view now`;
 }
 
+// One site, two analyses: the demo (/dashboard) links to the live Giroc camera (/live/dashboard) and back.
+function renderLinks() {
+  const l = (state.camera && state.camera.links) || {};
+  const url = l.live || l.demo || "";
+  $("navOther").hidden = !url;
+  if (!url) return;
+  $("navOther").href = url;
+  $("navOtherText").textContent = l.live ? "Live camera" : "Demo";
+}
+
+// Short, readable names for the System panel (user, 15 Nov): "ultralytics:yolo26m.pt@1280:0:fp16" -> "YOLO26 medium ·
+// graphics card", "qwen3-vl:4b-instruct · ready" -> "Qwen3-VL 4B · ready", "gemini-3.5-flash-lite (Google), second
+// opinion when the local AI is not sure" -> "Gemini 3.5 Flash-Lite · when the local AI is unsure". The full ids stay in
+// the terminal, incident.json and the PDF.
+function niceDetector(d) {
+  if (!d) return "—";
+  const m = /yolo(\d+)([nsmlx])/i.exec(d);
+  const size = { n: "nano", s: "small", m: "medium", l: "large", x: "extra large" }[m ? m[2].toLowerCase() : ""];
+  const name = m ? `YOLO${m[1]}${size ? " " + size : ""}` : d.replace(/^\w+:/, "").split("@")[0];
+  const where = /onnx|:cpu\b/i.test(d) ? "processor" : /fp16|cuda|engine|:\d+(:|$)/i.test(d) ? "graphics card" : "";
+  return where ? `${name} · ${where}` : name;
+}
+function niceAI(t) {
+  if (!t) return "—";
+  return t.replace(/qwen(\d+(?:\.\d+)?)-vl:(\d+(?:\.\d+)?b)(?:-instruct|-thinking)?/gi, (_, v, b) => `Qwen${v}-VL ${b.toUpperCase()}`)
+    .replace(/gemini-(\d+(?:\.\d+)?)-flash-lite/gi, "Gemini $1 Flash-Lite").replace(/gemini-(\d+(?:\.\d+)?)-(flash|pro)/gi,
+      (_, v, k) => `Gemini ${v} ${k[0].toUpperCase()}${k.slice(1)}`)
+    .replace(/ \(Google\)/, "").replace(/, second opinion when the local AI is not sure/, " · when the local AI is unsure")
+    .replace(/, second opinion on every incident/, " · on every incident").replace(/, the only AI check.*$/, " · the only AI check");
+}
+
+// the System panel separates parts with a dash, like the Tiger figures (user, 15 Nov): "YOLO26 medium — graphics card"
+const dash = (t) => String(t ?? "—").replace(/ · /g, " — ");
+
 function renderSystem() {
   const c = state.camera, st = state.stats;
-  $("nDetector").textContent = c.detector || "—";
-  $("nVerifier").textContent = c.verifier || "—";
+  renderLinks();
+  $("nDetector").textContent = dash(niceDetector(c.detector));
+  $("nVerifier").textContent = dash(niceAI((geminiAlone() && c.second_opinion) || c.verifier));
   $("nHistoryRow").hidden = !c.history;
-  if (c.history) $("nHistory").textContent = state.history ? state.history.status : "Tiger Data (TimescaleDB)";
-  $("nSecondRow").hidden = !c.second_opinion;
-  if (c.second_opinion) $("nSecond").textContent = c.second_opinion;
-  // where the analysis runs: this laptop (offline) or a cloud GPU server
+  if (c.history) $("nHistory").textContent = dash(state.history ? state.history.status : "Tiger Data (TimescaleDB)");
+  $("nSecondRow").hidden = !c.second_opinion || geminiAlone();
+  if (c.second_opinion) $("nSecond").textContent = dash(niceAI(c.second_opinion));
+  // where the analysis runs: this laptop (offline) or a cloud server (GPU, or CPU only with Gemini as the AI check)
   const cloud = host() !== "this laptop";
-  $("procPill").lastChild.textContent = cloud ? "CLOUD GPU PROCESSING" : "LOCAL PROCESSING";
+  const kind = /\bCPU\b/.test(host()) ? "CPU " : /\bGPU\b/.test(host()) ? "GPU " : "";
+  $("procPill").lastChild.textContent = cloud ? `CLOUD ${kind}PROCESSING` : "LOCAL PROCESSING";
   $("infraEyebrow").textContent = cloud ? "CLOUD INFRASTRUCTURE" : "EDGE INFRASTRUCTURE";
   $("infraTitle").textContent = cloud ? "Quietly working. In the cloud." : "Quietly working. Locally.";
   $("fpsNote").textContent = cloud ? `frames analysed per second, on ${host()}` : "frames analysed per second, on device";
   $("tracksNote").textContent = cloud ? "Distinct tracks, counted on the server" : "Distinct tracks, counted on this device";
   $("footNote").textContent = cloud ? `Processed on ${host()}.` : "Processed on device.";
   const ch = c.channels || [];
-  $("nDelivery").textContent = ch.length ? `${ch.join(", ")} · ${st.pending || 0} waiting` : `No channels set · alerts stay on ${host()}`;
+  $("nDelivery").textContent = ch.length ? `${ch.join(", ")} — ${st.pending || 0} waiting` : `Not set up — alerts kept on ${host()}`;
   if (c.size) {
     const native = c.native_size && (c.native_size[0] !== c.size[0]) ? ` (from ${c.native_size[0]}×${c.native_size[1]})` : "";
-    $("nVideo").textContent = `${c.size[0]}×${c.size[1]}${native} · ${Math.round(c.fps || 0)} fps`;
+    $("nVideo").textContent = `${c.size[0]}×${c.size[1]}${native} — ${Math.round(c.fps || 0)} fps`;
   }
-  $("nStream").textContent = isLive() ? `${state.connected ? "receiving" : "waiting"} · ${st.reconnects || 0} reconnect${st.reconnects === 1 ? "" : "s"}`
-    : state.finished ? `test clip ${c.clip || ""} · ended` : `test clip ${c.clip || ""}`;
+  // a clip: just its name (user, 15 Nov: no "ended")
+  $("nStream").textContent = isLive() ? `${state.camera.stream_down ? "offline, reconnecting" : state.connected ? "receiving" : "waiting"} — ${st.reconnects || 0} reconnect${st.reconnects === 1 ? "" : "s"}`
+    : `Test clip ${c.clip || ""}`;
   const nm = c.normal || { mode: "off" }, l = st.learn;
   $("nNormal").textContent = nm.mode === "learning" ? `Learning · ${minutes(l ? l.s : (nm.hours || 0) * 3600)} · ${l ? l.n : nm.signals || 0} signals noted`
     : nm.mode === "using" ? `Learned from ${minutes((nm.hours || 0) * 3600)} · ${nm.signals} everyday signals` : "Not learned yet";
@@ -375,8 +448,7 @@ function aiNote(inc) {
   }
   const v = inc.verification_detail;
   if (!v) return `<div class="ai-note pending"><div class="ai-head">${ICON.shield} LOCAL AI ASSESSMENT <span>RUNNING</span></div>
-      <p>Checking the clearest frames before, during and after the impact<span class="dots"></span></p>
-      <small>${esc(state.camera.verifier || "")}</small></div>`;
+      <p>Checking the clearest frames before, during and after the impact<span class="dots"></span></p></div>`;
   const r = v.result || {};
   const chips = [...(r.indicators_text || [])];
   if (r.severity_text && r.severity !== "unknown") chips.push(`${r.severity_text} severity`);
@@ -395,10 +467,11 @@ function aiNote(inc) {
   return `<div class="ai-note ${cls}"><div class="ai-head">${ICON.shield} LOCAL AI ASSESSMENT <span>${tag}</span></div>
     ${text ? `<p>${esc(text)}</p>` : ""}
     ${chips.length ? `<div class="chips">${chips.map((c) => `<span>${esc(c)}</span>`).join("")}</div>` : ""}
-    <small>${v.error ? esc(v.error) : v.model ? `${esc(v.model)} · answered in ${sec(v.latency_s || 0)} · on ${esc(host())}` : ""}</small></div>`;
+    ${v.error && v.status !== "verified" ? `<small>${esc(v.error)}</small>` : ""}</div>`;
 }
 
 // The local AI was not sure, so Gemini (Google) was asked too: both opinions, and which one settled it.
+// On a server without a graphics card Gemini is the only AI check: one opinion.
 function twoOpinions(v, ops, cls, tag, chips) {
   const said = ops.map((o) => (o.result || {}).accident);
   const head = v.decided_by === "gemini" ? (v.status === "verified" ? "CONFIRMED BY GEMINI" : "GEMINI'S VERDICT")
@@ -411,12 +484,12 @@ function twoOpinions(v, ops, cls, tag, chips) {
     const said = o.status === "unverified" ? "UNAVAILABLE" : ({ yes: "ACCIDENT", no: "NO ACCIDENT", uncertain: "UNSURE" }[r.accident] || "UNSURE");
     const pct = o.status !== "unverified" && r.confidence != null ? ` · ${Math.round(r.confidence * 100)}%` : "";
     const who = o.by === "gemini" ? "Gemini" : "Local AI";
-    const where = o.by === "gemini" ? (o.cached ? "Google API · saved answer for this clip" : "Google API") : `on ${host()}`;
     const text = r.description || r.evidence || o.error || "";
     return `<div class="op ${o.by}"><b>${who}</b><span>${said}${pct}</span>
-      ${text ? `<p>${esc(text)}</p>` : ""}<small>${esc(o.model || "")}${o.latency_s ? ` · ${sec(o.latency_s)}` : ""} · ${esc(where)}</small></div>`;
+      ${text ? `<p>${esc(text)}</p>` : ""}</div>`;
   };
-  return `<div class="ai-note ${cls}"><div class="ai-head">${ICON.shield} AI ASSESSMENT · TWO OPINIONS <span>${head}</span></div>
+  const title = ops.length > 1 ? "AI ASSESSMENT · TWO OPINIONS" : "AI ASSESSMENT · GEMINI";
+  return `<div class="ai-note ${cls}"><div class="ai-head">${ICON.shield} ${title} <span>${head}</span></div>
     ${chips.length ? `<div class="chips">${chips.map((c) => `<span>${esc(c)}</span>`).join("")}</div>` : ""}
     <div class="ops">${ops.map(one).join("")}</div></div>`;
 }
@@ -460,15 +533,16 @@ function renderCase(force) {
   const score = Math.round((inc.score || 0) * 100);
   const frames = keyframes(inc);
   const evidence = frames.length ? `<div class="evidence-strip">${frames.map((k) =>
-      `<button type="button" data-frame="${esc(k.f)}" data-label="${k.label}"><img loading="lazy" src="/files/${inc.id}/${esc(k.f)}" alt="${k.label} frame"><span>${k.label} <b>${k.t > 0 ? "+" : ""}${k.t.toFixed(1)}s</b></span></button>`).join("")}</div>`
+      `<button type="button" data-frame="${esc(k.f)}" data-label="${k.label}"><img loading="lazy" src="files/${inc.id}/${esc(k.f)}" alt="${k.label} frame"><span>${k.label} <b>${k.t > 0 ? "+" : ""}${k.t.toFixed(1)}s</b></span></button>`).join("")}</div>`
     : `<div class="evidence-wait">${confirmed ? (state.camera.dossiers === false ? "Dossiers are turned off for this run." : "The clearest before, impact and after frames appear here once the dossier is written.") : "Evidence frames are collected when the incident is confirmed."}</div>`;
   const has = (f) => (inc.files || []).includes(f);
+  const report = has("report.html") ? "report.html" : has("report.pdf") ? "report.pdf" : "";  // the web report first
   const files = confirmed ? `<div class="row">
-      <a class="secondary" ${has("report.pdf") ? `href="/files/${inc.id}/report.pdf" target="_blank" rel="noopener"` : 'aria-disabled="true"'}>${ICON.download} ${has("report.pdf") ? "Report" : "Report…"}</a>
+      <a class="secondary" ${report ? `href="files/${inc.id}/${report}" target="_blank" rel="noopener"` : 'aria-disabled="true"'}>${ICON.download} ${report ? "Report" : "Report…"}</a>
       <button class="secondary" type="button" data-clip="${inc.id}" ${has("clip.mp4") ? "" : 'aria-disabled="true"'}>${ICON.play} Clip</button></div>` : "";
   const signals = [...(inc.signals || [])].sort((a, b) => a.ts - b.ts);
   const why = signals.length ? `<details class="why" ${state.whyOpen ? "open" : ""}><summary>Why it raised the alarm · ${signals.length} signal${signals.length === 1 ? "" : "s"}</summary><ol>${signals.map((s) =>
-    `<li><time>${clockOf(s.event_ts ?? s.ts)}</time><span>${esc(s.description)}</span></li>`).join("")}</ol></details>` : "";
+    `<li><time>${clockOf(s.event_ts ?? s.ts)}</time><span>${esc(inKmH(s.description))}</span></li>`).join("")}</ol></details>` : "";
 
   $("caseBody").innerHTML = `<div class="panel-heading"><div><span class="eyebrow">CASE FILE / #${pad(inc.id, 3)}</span><h2>${esc(title)}</h2></div><span class="pill ${pillTone}">${pill}</span></div>
     <div class="case-body state-${esc(inc.state)}">
@@ -487,22 +561,32 @@ function renderCase(force) {
 }
 
 // ---------------------------------------------------------------- community (volunteers nearby)
+// The safety level (community/safety.py): who was called and why, a STOP sent later, enough people on the way.
 function communityNote(inc) {
   const c = inc.community;
   if (!c || !c.counts) return "";
-  const n = c.counts;
-  const head = `VOLUNTEERS ASKED TO HELP${c.demo ? " · DEMO" : ""}`;
-  return `<div class="case-community"><b>${head}</b><div class="counts"><span><strong>${n.notified}</strong>notified</span>
+  const n = c.counts, why = (c.safety && c.safety.reasons_text) || "";
+  const demo = c.demo ? " · DEMO" : "";
+  if (c.level === "hold") {
+    return `<div class="case-community hold"><b>VOLUNTEERS HELD BACK${demo}</b>
+      <p>Nobody was called to the scene: ${esc(why)}. ${n.notified} volunteer${n.notified === 1 ? "" : "s"} in range told to keep away.</p></div>`;
+  }
+  const head = c.level === "trained" ? `FIRST-AID VOLUNTEERS ONLY${demo}` : `VOLUNTEERS ASKED TO HELP${demo}`;
+  const note = c.stopped ? `<p class="stop">STOP sent to everyone called: ${esc(c.stopped)}.</p>`
+    : c.level === "trained" && why ? `<p>Only volunteers with a first-aid certificate were called: ${esc(why)}.</p>`
+    : c.enough ? "<p>Enough people on the way: the others were told they need not come.</p>"
+    : why ? `<p>Told to be careful: ${esc(why)}.</p>` : "";
+  return `<div class="case-community${c.stopped ? " hold" : c.level === "trained" ? " trained" : ""}"><b>${head}</b>${note}<div class="counts"><span><strong>${n.notified}</strong>notified</span>
     <span><strong>${n.going}</strong>on the way</span><span><strong>${n.arrived}</strong>on scene</span><span><strong>${n.declined}</strong>can't</span></div></div>`;
 }
 // The volunteers: one line in the System panel (the sign-up QR code is on the main page, /).
 async function refreshCommunity() {
   if (!state.camera || !state.camera.community) return;
   try {
-    const c = await (await fetch("/api/community", { cache: "no-store" })).json();
+    const c = await (await fetch("api/community", { cache: "no-store" })).json();
     const mode = c.live ? (c.lat == null ? "camera has no lat / lng" : "within their radius") : c.demo ? "demo: everyone" : "off for test clips";
     $("nVolRow").hidden = false;
-    $("nVol").textContent = `${c.volunteers ?? 0} signed up · ${mode}`;
+    $("nVol").textContent = `${c.volunteers ?? 0} signed up — ${mode}`;
   } catch (_) { /* next poll */ }
 }
 setInterval(refreshCommunity, 15000);
@@ -512,7 +596,7 @@ setInterval(refreshCommunity, 15000);
 async function startRun() {
   let key = "";
   try { key = sessionStorage.getItem("vsOperator") || ""; } catch (_) { /* private mode */ }
-  const send = () => fetch("/api/start", { method: "POST", headers: { "Content-Type": "application/json", "X-Operator-Password": key }, body: "{}" });
+  const send = () => fetch("api/start", { method: "POST", headers: { "Content-Type": "application/json", "X-Operator-Password": key }, body: "{}" });
   try {
     let r = await send();
     if (r.status === 401) {
@@ -529,13 +613,13 @@ async function startRun() {
 function logLine(e) {
   const t = e.type;
   let dot = "green", title = "", small = "";
-  if (t === "signal") { dot = "amber"; title = SIGNAL[e.kind] || e.kind; small = e.description; }
+  if (t === "signal") { dot = "amber"; title = SIGNAL[e.kind] || e.kind; small = inKmH(e.description); }
   else if (t === "incident.created") { dot = "amber"; title = `Possible incident #${e.incident.id}`; small = `Evidence score ${Math.round(e.incident.score * 100)} · gathering more`; }
   else if (t === "incident.confirmed") { dot = "red"; title = `Accident #${e.incident.id} confirmed`; small = `Score ${Math.round(e.incident.score * 100)} · impact and aftermath both seen`; }
   else if (t === "incident.expired") { dot = ""; title = `Incident #${e.incident.id} not confirmed`; small = "No aftermath followed; no alert"; }
   else if (t === "incident.verified") {
     dot = { verified: "red", rejected: "green", needs_review: "amber", unverified: "amber" }[e.status] || "amber";
-    if (e.decided_by === "gemini" && e.status === "verified") title = `Gemini confirms accident #${e.incident_id} (the local AI was not sure)`;
+    if (e.decided_by === "gemini" && e.status === "verified") title = `Gemini confirms accident #${e.incident_id}` + (geminiAlone() ? "" : " (the local AI was not sure)");
     else if (e.decided_by === "both" && e.status === "verified") title = `Both AIs agree: accident #${e.incident_id}`;
     else title = { verified: `Local AI agrees: accident #${e.incident_id}`, rejected: `Local AI rejects #${e.incident_id}`, needs_review: `The AI is not sure about #${e.incident_id}`, unverified: `AI check unavailable for #${e.incident_id}` }[e.status] || e.status_text;
     small = e.description || e.error || "";
@@ -544,12 +628,17 @@ function logLine(e) {
     renderView();
   }
   else if (t === "incident.reported") { dot = "amber"; title = `Report #${e.incident_id} written`; small = e.status === "pending" ? "Clip, frames and PDF ready · the AI check runs next" : "Clip, frames and PDF ready"; }
-  else if (t === "community.alerted") { dot = "red"; title = `${e.counts.notified} volunteer${e.counts.notified === 1 ? "" : "s"} asked to help with #${e.incident_id}${e.demo ? " (demo)" : ""}`; small = "The AI verified the accident"; }
+  else if (t === "community.alerted" && e.level === "hold") { dot = "amber"; title = `Volunteers held back from #${e.incident_id}${e.demo ? " (demo)" : ""}`; small = `Danger at the scene: ${(e.safety && e.safety.reasons_text) || "see the report"}. ${e.counts.notified} told to keep away`; }
+  else if (t === "community.alerted") { dot = "red"; title = `${e.counts.notified} ${e.level === "trained" ? "first-aid " : ""}volunteer${e.counts.notified === 1 ? "" : "s"} asked to help with #${e.incident_id}${e.demo ? " (demo)" : ""}`; small = e.level === "trained" ? `Certificate holders only: ${(e.safety && e.safety.reasons_text) || ""}` : "The AI verified the accident"; }
+  else if (t === "community.stopped") { dot = "red"; title = `STOP sent for #${e.incident_id}`; small = `A new danger: ${e.reasons_text}`; }
+  else if (t === "community.enough") { dot = "green"; title = `Enough volunteers on the way to #${e.incident_id}`; small = `${e.told} told they need not come`; }
+  else if (t === "incident.rechecked") { const hz = Object.entries((e.result && e.result.hazards) || {}).filter(([, v]) => v === "yes").map(([k]) => k.replace(/_/g, " ")); dot = hz.length ? "red" : ""; title = `Second look at #${e.incident_id}`; small = hz.length ? `Now visible: ${hz.join(", ")}` : "No new danger"; }
   else if (t === "community.response") { dot = e.status === "declined" ? "" : "green"; title = { going: "A volunteer is on the way", arrived: "A volunteer is on scene", declined: "A volunteer cannot come" }[e.status] + ` · #${e.incident_id}`; small = `${e.counts.going} on the way · ${e.counts.arrived} on scene`; }
   else if (t === "incident.alerted") { dot = "red"; title = `Alert sent for #${e.incident_id}`; small = e.reason || ""; }
   else if (t === "incident.error") { dot = "red"; title = `Error in incident #${e.incident_id}`; small = e.error; }
   else if (t === "camera.status") { dot = e.flags.length ? "amber" : "green"; title = e.flags.length ? "Camera: " + e.flags.map((f) => FLAG[f] || f).join(", ") : "Camera: clear image"; small = `Visibility ${Math.round((e.visibility || 0) * 100)}%`; }
   else if (t === "stream.reconnected") { dot = ""; title = "Live stream reconnected"; small = "A fresh link was fetched automatically"; }
+  else if (t === "stream.down") { dot = "amber"; title = "Camera stream offline"; small = `${e.reason || "No frames"} · reconnecting by itself`; }
   else if (t === "zones.updated") { dot = "green"; title = "Zones updated"; const zs = e.zones.stop_zones || [], isl = zs.filter((z) => z.kind === "island").length; small = `${(e.zones.roi || []).length ? "Roadway + " : ""}${zs.length - isl} stop zones${isl ? ` + ${isl} no-people areas` : ""}, applied immediately`; }
   else return;
   const li = document.createElement("li");
@@ -561,6 +650,16 @@ function logLine(e) {
 }
 
 // ---------------------------------------------------------------- event reconstruction (last minute)
+// Event reconstruction (user, 15 Nov: "looks nice but I don't understand what happens there"): the clip / the last
+// minute with the story told on it - BEFORE / DURING (impact -> confirmation) / AFTER bands, the accident marker with
+// its time, a scale for both lines, the warning signs as dots, and a tooltip that reads any point in plain words.
+let laneHits = [], laneView = null;
+function laneSpan(now) {
+  // a test clip fills the chart from its start (a 13 s clip used to sit in the last fifth of a 60 s window)
+  if (isLive()) return { t0: now - 60, span: 60 };
+  const t0 = Math.max(0, now - 60);
+  return { t0, span: Math.max(10, now - t0) };
+}
 function drawLane() {
   const cv = $("lane");
   const dpr = window.devicePixelRatio || 1;
@@ -570,47 +669,105 @@ function drawLane() {
   const g = cv.getContext("2d");
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
-  const now = state.stats.ts ?? 0, span = 60;
-  const X = (ts) => w - ((now - ts) / span) * w;
-  const top = 6, bottom = h - 18, ch = bottom - top;
+  const now = state.stats.ts ?? 0, { t0, span } = laneSpan(now);
+  const X = (ts) => ((ts - t0) / span) * w;
+  const top = 20, bottom = h - 22, ch = bottom - top;
+  laneHits = [];
+  // the axis under the chart: seconds back (live) or the clip's own time
+  const live = isLive();
+  $("laneFrom").textContent = live ? "−60 s" : clockOf(t0);
+  $("laneMid").textContent = live ? "−30 s" : clockOf(t0 + span / 2);
+  // BEFORE / DURING / AFTER around the newest confirmed accident in view
+  const conf = state.events.filter((e) => e.type === "incident.confirmed" && e.incident.impact_ts >= t0 - 1).pop();
+  g.font = `600 9.5px ${MONO}`; g.textBaseline = "middle";
+  if (conf) {
+    const xi = X(conf.incident.impact_ts), xc = X(conf.incident.confirmed_ts ?? conf.incident.impact_ts);
+    g.fillStyle = "rgba(193, 18, 31, .16)"; g.fillRect(xi, top, Math.max(2, xc - xi), ch);
+    g.fillStyle = "rgba(255, 255, 255, .025)"; g.fillRect(xc, top, w - xc, ch);
+    const tag = (txt, x0, x1, col) => { if (x1 - x0 < g.measureText(txt).width + 8) return; g.fillStyle = col; g.fillText(txt, x0 + 5, 9); };
+    tag("BEFORE", 0, xi, "#8d9aa0"); tag("DURING", xi, xc, "#e5484d"); tag("AFTER", xc, w, "#8d9aa0");
+  }
   // grid
   g.strokeStyle = "rgba(41,59,61,.75)"; g.lineWidth = 1;
   for (let y = top; y <= bottom + 0.5; y += ch / 3) { g.beginPath(); g.moveTo(0, Math.round(y) + 0.5); g.lineTo(w, Math.round(y) + 0.5); g.stroke(); }
-  for (let s = 0; s <= span; s += 10) { const x = Math.round(X(now - s)) + 0.5; g.beginPath(); g.moveTo(x, top); g.lineTo(x, bottom); g.stroke(); }
-  const pts = state.series.filter((p) => p.ts >= now - span - 1);
+  const step = span <= 20 ? 2 : span <= 40 ? 5 : 10;
+  for (let t = Math.ceil(t0 / step) * step; t <= now + 0.01; t += step) { const x = Math.round(X(t)) + 0.5; g.beginPath(); g.moveTo(x, top); g.lineTo(x, bottom); g.stroke(); }
+  const pts = state.series.filter((p) => p.ts >= t0 - 1);
+  const maxT = Math.max(4, ...pts.map((p) => p.tracks || 0));
+  const Y = (v) => bottom - (v / maxT) * (ch - 6);
+  // the two scales: road users on the left, visibility on the right
+  // (drawn after the lines, on a small dark backdrop, so the lines never cross the words)
+  const scales = () => {
+    g.font = `10px ${MONO}`;
+    for (const [txt, right] of [[`${maxT} road users`, false], ["100% visible", true]]) {
+      const tw = g.measureText(txt).width + 8, x = right ? w - tw - 2 : 2;
+      g.fillStyle = "rgba(21, 29, 32, .92)"; g.fillRect(x, top + 2, tw, 15);
+      g.fillStyle = right ? "#9aa7ae" : "#ff9a52"; g.fillText(txt, x + 4, top + 10);
+    }
+  };
   if (pts.length > 1) {
-    const maxT = Math.max(4, ...pts.map((p) => p.tracks || 0));
-    const Y = (v) => bottom - (v / maxT) * (ch - 6);
-    // road users: area + line
     g.beginPath();
     pts.forEach((p, i) => (i ? g.lineTo(X(p.ts), Y(p.tracks || 0)) : g.moveTo(X(p.ts), Y(p.tracks || 0))));
-    g.strokeStyle = "#b6d99b"; g.lineWidth = 1.5; g.lineJoin = "round"; g.stroke();
+    g.strokeStyle = "#ff8c34"; g.lineWidth = 1.8; g.lineJoin = "round"; g.stroke();
     g.lineTo(X(pts[pts.length - 1].ts), bottom); g.lineTo(X(pts[0].ts), bottom); g.closePath();
-    g.fillStyle = "rgba(182,217,155,.08)"; g.fill();
-    // visibility: dashed, on its own 0-100% scale
+    g.fillStyle = "rgba(255, 140, 52,.08)"; g.fill();
     g.beginPath();
     pts.filter((p) => p.visibility != null).forEach((p, i) => { const y = bottom - p.visibility * (ch - 6); i ? g.lineTo(X(p.ts), y) : g.moveTo(X(p.ts), y); });
     g.setLineDash([3, 4]); g.strokeStyle = "rgba(141,158,172,.8)"; g.lineWidth = 1; g.stroke(); g.setLineDash([]);
   }
-  // signals along the baseline, accidents as dashed markers
-  g.font = `9px ${MONO}`; g.textBaseline = "middle";
+  scales();
+  // warning signs as dots near the baseline (impact: red, after the impact: white); the accident as a marker
   for (const e of state.events) {
-    if (e.ts < now - span || e.ts > now + 1) continue;
+    if (e.ts < t0 || e.ts > now + 1) continue;
     if (e.type === "signal") {
-      g.fillStyle = e.phase === "impact" ? "#f6c16b" : "#e9f0f3";
-      g.beginPath(); g.arc(X(e.ts), bottom + (e.phase === "impact" ? -5 : -12), 3, 0, Math.PI * 2); g.fill();
+      const x = X(e.event_ts ?? e.ts), y = bottom + (e.phase === "impact" ? -6 : -15);
+      g.fillStyle = e.phase === "impact" ? "#e5484d" : "#e9f0f3";
+      g.beginPath(); g.arc(x, y, 3.5, 0, Math.PI * 2); g.fill();
+      laneHits.push({ x, y, e });
     } else if (e.type === "incident.confirmed") {
       const x = Math.round(X(e.incident.impact_ts)) + 0.5;
-      g.strokeStyle = "#f6c16b"; g.setLineDash([3, 3]); g.lineWidth = 1;
+      g.strokeStyle = "#e5484d"; g.setLineDash([3, 3]); g.lineWidth = 1.2;
       g.beginPath(); g.moveTo(x, top); g.lineTo(x, bottom); g.stroke(); g.setLineDash([]);
-      const label = `Accident #${e.incident.id}`;
+      g.font = `600 10px ${MONO}`;
+      const label = `Accident #${e.incident.id} · ${clockOf(e.incident.impact_ts)}`;
       const tw = g.measureText(label).width + 12;
       const lx = Math.min(x + 6, w - tw);
-      g.fillStyle = "#192a2d"; g.fillRect(lx, top, tw, 17);
-      g.fillStyle = "#f6c16b"; g.fillText(label, lx + 6, top + 9);
+      g.fillStyle = "#c1121f"; g.fillRect(lx, top + 1, tw, 18);
+      g.fillStyle = "#ffffff"; g.fillText(label, lx + 6, top + 10.5);
+      laneHits.push({ x, y: top + 10, e, accident: true });
     }
   }
+  laneView = { t0, span, w, pts, maxT };
 }
+// the tooltip: a warning sign (what it was, in km/h), the accident, or what the line shows at that moment
+function laneTip(ev) {
+  const cv = $("lane"), tip = $("laneTip");
+  if (!laneView) return;
+  const r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+  const hit = laneHits.filter((hh) => Math.abs(hh.x - x) < 9 && Math.abs(hh.y - y) < 14)
+    .sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
+  let html;
+  if (hit && hit.accident) {
+    const inc = hit.e.incident;
+    html = `<b>Accident #${inc.id}</b><span>${esc(clockOf(inc.impact_ts))} · confirmed ${sec((inc.confirmed_ts ?? inc.impact_ts) - inc.impact_ts)} later with an evidence score of ${Math.round((inc.score || 0) * 100)}/100</span>`;
+  } else if (hit) {
+    const e = hit.e;
+    html = `<b>${esc(SIGNAL[e.kind] || e.kind)}${e.phase === "impact" ? " · impact sign" : " · after the impact"}</b><span>${esc(clockOf(e.event_ts ?? e.ts))} · ${esc(inKmH(e.description || ""))}</span>`;
+  } else {
+    const ts = laneView.t0 + (x / laneView.w) * laneView.span;
+    const p = laneView.pts.reduce((a, q) => (!a || Math.abs(q.ts - ts) < Math.abs(a.ts - ts) ? q : a), null);
+    if (!p || Math.abs(p.ts - ts) > 1.5) { tip.hidden = true; return; }
+    html = `<b>${esc(clockOf(p.ts))}</b><span>${p.tracks ?? 0} road user${p.tracks === 1 ? "" : "s"} in view${p.visibility != null ? ` · the camera sees ${Math.round(p.visibility * 100)}% of the scene clearly` : ""}</span>`;
+  }
+  tip.innerHTML = html;
+  tip.hidden = false;
+  const tw = tip.offsetWidth;
+  tip.style.left = `${Math.max(0, Math.min(x + 14, r.width - tw))}px`;
+  tip.style.top = `${Math.max(0, y - tip.offsetHeight - 10)}px`;
+}
+$("lane").addEventListener("mousemove", laneTip);
+$("lane").addEventListener("click", laneTip);
+$("lane").addEventListener("mouseleave", () => { $("laneTip").hidden = true; });
 
 // ---------------------------------------------------------------- live view: sharp vector overlay
 // The server sends the clean camera frame + a description of what the system sees (boxes, labels,
@@ -657,7 +814,7 @@ function layoutChips(g, reqs, bounds) {
       g.fillStyle = c.r.color;
     } else {
       g.fillStyle = c.r.color; g.fillRect(c.x, c.y, c.w, c.h);
-      g.fillStyle = "#0c2216";
+      g.fillStyle = inkFor(c.r.color);
     }
     g.textBaseline = "middle"; g.textAlign = "left";
     g.fillText(c.r.text, c.x + 6, c.y + c.h / 2 + 0.5);
@@ -716,7 +873,7 @@ function renderView() {
     const P = (p) => [ox + p[0] * m.w * s, oy + p[1] * m.h * s];
     const path = (pts) => { g.beginPath(); pts.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); };
     if ((zones.roi || []).length >= 3) {
-      path(zones.roi); g.setLineDash([8, 5]); g.strokeStyle = "#b6d99b"; g.lineWidth = 1.5; g.stroke(); g.setLineDash([]);
+      path(zones.roi); g.setLineDash([8, 5]); g.strokeStyle = "#ff8c34"; g.lineWidth = 1.5; g.stroke(); g.setLineDash([]);
     }
     for (const z of zones.stop_zones || []) {
       const c = ZONE_COL[z.kind] || ZONE_COL.other;
@@ -752,7 +909,7 @@ function renderView() {
       g.setLineDash([]);
     }
     if (layers.labels) {
-      const speed = t.v >= 0.3 ? `${t.v.toFixed(1)} L/s` : "STOPPED";
+      const speed = speedText(t);
       const text = t.lost ? `#${t.id} OUT OF SIGHT ${t.unseen.toFixed(1)}s` : `${NAME[t.kind] || t.label.toUpperCase()} #${t.id} · ${speed}`;
       labels.push({ text, x: x1, y: y1 - 1, inside: y1 + 2, color, size: (t.lost ? 9.5 : 10.5) * ui, prio: t.lost ? 4 : 2, optional: t.lost, ghost: t.lost });
     }
@@ -823,7 +980,7 @@ async function frameLoop() {
   let after = -1, failures = 0;
   for (;;) {
     try {
-      const r = await fetch(`/api/frame?after=${after}`, { cache: "no-store" });
+      const r = await fetch(`api/frame?after=${after}`, { cache: "no-store" });
       if (r.status === 204) { failures = 0; continue; }
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const buf = await r.arrayBuffer();
@@ -847,7 +1004,7 @@ function startMjpeg() {
   $("view").hidden = true; img.hidden = false; $("layers").disabled = true;
   img.onload = () => $("video").classList.add("live");
   img.onerror = () => { $("video").classList.remove("live"); setTimeout(startMjpeg, 2000); };
-  img.src = "/stream.mjpg?t=" + Date.now();
+  img.src = "stream.mjpg?t=" + Date.now();
 }
 
 function initLayers() {
@@ -913,10 +1070,10 @@ document.addEventListener("click", async (ev) => {
     b.disabled = true;
     if (!(await startRun())) b.disabled = false;
   } else if (b.dataset.clip) {
-    openMedia("video", `/files/${b.dataset.clip}/clip.mp4`, `Incident #${b.dataset.clip} clip`, "EVIDENCE · CLIP");
+    openMedia("video", `files/${b.dataset.clip}/clip.mp4`, `Incident #${b.dataset.clip} clip`, "EVIDENCE · CLIP");
   } else if (b.dataset.frame) {
     const inc = caseIncident();
-    if (inc) openMedia("image", `/files/${inc.id}/${b.dataset.frame}`, `${b.dataset.label} the impact · incident #${inc.id}`, "EVIDENCE · KEY FRAME");
+    if (inc) openMedia("image", `files/${inc.id}/${b.dataset.frame}`, `${b.dataset.label} the impact · incident #${inc.id}`, "EVIDENCE · KEY FRAME");
   } else if (b.dataset.pick) {
     state.picked = +b.dataset.pick;
     renderCase(true);
@@ -929,7 +1086,7 @@ $("mediaDialog").addEventListener("close", () => $("mediaVideo").pause());
 async function refreshHistory() {
   if (!state.camera || !state.camera.history) return;
   try {
-    const h = await (await fetch("/api/history", { cache: "no-store" })).json();
+    const h = await (await fetch("api/history", { cache: "no-store" })).json();
     state.history = h;
     renderHistory(h);
   } catch (_) { /* the next poll tries again */ }
@@ -959,8 +1116,22 @@ function renderHistory(h) {
     .filter(([k]) => inc[k]).map(([k, label]) => `${inc[k]} ${label}`).join(" · ");
   const where = total ? `${h.incidents_live || 0} on live cameras · ${h.incidents_clips || 0} from test clips` : "";
   $("hSplit").textContent = [split, where].filter(Boolean).join(" — ") || "none yet";
-  $("hSignals").innerHTML = (h.signals || []).slice(0, 5).map((s) => `<li>${esc(SIGNAL[s.kind] || s.kind)}<b>${s.n}</b></li>`).join("")
-    || "<li>No signals in the last 24 hours</li>";
+  // traffic figures from Tiger's hourly continuous aggregate (user, 15 Nov: instead of the signal kinds)
+  const tot = (r) => (r.cars || 0) + (r.two_wheelers || 0) + (r.heavy || 0) + (r.pedestrians || 0);
+  const busiest = rows.reduce((a, r) => (!a || tot(r) > tot(a) ? r : a), null);
+  const vis = rows.map((r) => r.visibility).filter((v) => v != null);
+  const hour = (t) => { const d = new Date(t); return isNaN(d) ? "" : `${pad(d.getHours(), 2)}:00`; };
+  const sig = (k) => (h.signals || []).filter((x) => x.kind === k).reduce((n, x) => n + (x.n || 0), 0);
+  const figs = rows.length ? [
+    ["Road users in 24 h", rows.reduce((n, r) => n + tot(r), 0)],
+    ["Busiest hour", busiest && tot(busiest) ? `${hour(busiest.t)} — ${tot(busiest)}` : "—"],
+    // driving behaviour at this camera (vs_signals_hourly): sudden braking, per hour of recorded traffic
+    ["Hard brakes", `${sig("HARD_BRAKE")} — ${(sig("HARD_BRAKE") / rows.length).toFixed(1)} per hour`],
+    ["Abrupt stops", `${sig("STOPPED_ABRUPT")} — ${(sig("STOPPED_ABRUPT") / rows.length).toFixed(1)} per hour`],
+    ["Average visibility", vis.length ? `${Math.round(100 * vis.reduce((a, v) => a + v, 0) / vis.length)}%` : "—"],
+  ] : [];
+  $("hSignals").innerHTML = figs.map(([k, v]) => `<li>${esc(k)}<b>${esc(String(v))}</b></li>`).join("")
+    || "<li>No traffic recorded in the last 24 hours</li>";
   $("hStatus").textContent = h.error ? `unavailable: ${h.error}` : h.status || "";
 }
 setInterval(refreshHistory, 60000);

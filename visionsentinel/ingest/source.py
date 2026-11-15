@@ -63,6 +63,7 @@ class VideoSource:
         self._thread: Optional[threading.Thread] = None
         self._t0 = time.monotonic()
         self._live_index = 0
+        self.down_since: Optional[float] = None  # a live stream is reconnecting since (monotonic)
 
     # ------------------------------------------------------------------ helpers
     def _open(self) -> None:
@@ -129,7 +130,13 @@ class VideoSource:
             yield FramePacket(image=self._fit(frame), ts=ts, index=idx)
 
     # ------------------------------------------------------------------ live
+    def stalled_for(self) -> float:
+        """Seconds since a live stream stopped delivering (0 while it plays): run.py tells the dashboard."""
+        return 0.0 if self.down_since is None else time.monotonic() - self.down_since
+
     def _reconnect(self) -> None:
+        if self.down_since is None:
+            self.down_since = time.monotonic()
         try:
             self.cap.release()
         except Exception:  # noqa: BLE001
@@ -141,10 +148,14 @@ class VideoSource:
                     self.src = self.resolver()  # a fresh signed link
                 self._open()
                 self.reconnects += 1
+                self.down_since = None
                 return
             except Exception as e:  # noqa: BLE001 - keep trying: the camera or the network will come back
                 self.last_error = f"{type(e).__name__}: {e}"[:200]
-                self.reconnect_s = min(self.reconnect_s * 1.5, 30.0)
+                # the page answers but offers no public stream: ask it again every 2 min, not every 30 s (the
+                # operator's page may be limiting how often one address asks for a link)
+                cap = 120.0 if "no public stream" in self.last_error else 30.0
+                self.reconnect_s = min(max(self.reconnect_s * 1.5, 30.0 if cap > 30 else 0.0), cap)
 
     def _refresh_due(self) -> bool:
         """True shortly before a signed link expires (checked against the resolver, at most once a minute)."""

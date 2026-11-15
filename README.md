@@ -38,7 +38,7 @@ incident confirmed locally
   └─> +8 s (so the clip also contains the aftermath)
   └─> key frames: the CLEAREST ones around before / impact / after (skipping the bird/rain)
       + zoomed crops of the incident area
-  └─> dossier RIGHT AWAY: H.264 clip, frames, incident.json, report.pdf, alert.cap.xml, manifest.sha256
+  └─> dossier RIGHT AWAY: H.264 clip, frames, incident.json, report.html + report.pdf, alert.cap.xml, manifest.sha256
       (AI check marked "in progress")
   └─> verification with Qwen3-VL (Ollama): a JSON answer with a fixed schema, not free text;
       its verdict is then written into the same dossier (JSON, PDF, CAP, hashes)
@@ -309,6 +309,34 @@ Besides the authorities, the system can ask **volunteers near the camera** to he
 4. The answers appear in the dashboard's **case file** ("3 notified · 1 on the way · 1 on scene") and in Tiger Data
    (`vs_incidents.volunteers_*`).
 
+**Nobody is sent into danger** (`community/safety.py`, a jury member's question: "a burning car must not draw people
+in"). The AI only describes what it sees (`hazards`: fire, smoke, fuel_leak, vehicle_overturned, tanker_or_hazmat,
+each yes / no / **unsure**, asked after the description); fixed rules decide who is called, leaning towards caution:
+
+| Level | When | Who gets what |
+|---|---|---|
+| help | an ordinary crash, no danger seen; smoke or an overturned vehicle that cannot be ruled out adds a "Caution: ..." | everyone in range: "Help needed", directions, what to do, 112 |
+| trained | serious injuries, smoke from a vehicle, a vehicle on its side or roof, or a fire / leak / tanker the AI could not rule out (`hazard_unsure`) | only volunteers who declared a **valid first-aid certificate**: "First-aid help needed. Caution: ... look from a safe distance first" |
+| hold | fire, a fuel leak, a tanker / dangerous goods | **nobody is called**; the volunteers in range get "Accident near you: do not go there" (no directions; call 112 if already nearby and safe) |
+
+The small local model sometimes sees dangers that are not there (14 Nov: "overturned" for the cyclist's fallen bicycle,
+which held everyone back from a fall that was not serious; "smoke" for the dust of an impact). So a fallen bicycle or
+motorcycle never counts as an overturned vehicle, and when the local model reports a danger, **Gemini looks too**
+(`gemini.check_hazards`): the same answer stands, a different one becomes "unsure" (Gemini unavailable: the local
+answer stands, and the report says the dangers were not double-checked).
+
+- **Sign-up terms:** nobody signs up without ticking "I am at least 18 and accept the terms, on my own
+  responsibility" (voluntary, own safety first, 112 first, no medical advice, no calls to dangerous scenes; stored with
+  its version and time). Sign-ups from before the terms are never called. A first-aid certificate is a separate,
+  optional declaration. (These terms show understanding of the risks; they are not a legal waiver: a real deployment
+  would have them checked by a lawyer.)
+- **No crowd at the scene:** after `max_going` (3) "on my way" answers, the others get "Enough people are on the way".
+- **The scene can change:** `recheck_s` (30 s and 90 s after the verdict, live cameras) the AI looks at the newest
+  frames again; a new danger (the car caught fire, or started smoking) sends **STOP: do not go near** to everyone who was called, and their
+  help page switches to the keep-away steps (no "on my way", no directions).
+- The decision and its reason are shown in the dashboard's case file and journal ("Volunteers held back: fire is
+  visible"), printed in the terminal and stored in Tiger Data (`vs_incidents.volunteer_policy`).
+
 VisionSentinel is not connected to 112, so the messages ask the first person on the scene to call 112: they can say
 what a camera cannot see (is the person conscious, breathing, trapped). With a real dispatch centre connected,
 `community.dispatch_connected: true` changes the text to "the dispatch centre has been alerted". Messages are in
@@ -338,16 +366,26 @@ Sign-ups are kept between runs: subscribe once, then every run with `--community
 `community/volunteers.json` (approximate locations, never in git). On a laptop the pages use its Wi-Fi address; set
 `VS_PUBLIC_URL` in `.env` to use another one (the cloud setup sets it to the HTTPS address).
 
-## Cloud (Vultr GPU server)
+## Cloud (Vultr server)
 
-The main setup for the presentation: everything heavy runs on one cloud GPU (YOLO26 + the rules + Qwen3-VL through
-Ollama), and the laptops and phones only open the dashboard at `https://<server-ip-with-dashes>.sslip.io`. Ollama
-listens only inside the server; the dashboard is behind Caddy (HTTPS, automatic certificate).
+Everything heavy runs on one Vultr server, and the laptops and phones only open the pages at
+`https://<server-ip-with-dashes>.sslip.io` (main page `/`, detection `/dashboard`, the QR code full screen `/join`).
+The dashboard is behind Caddy (HTTPS, automatic certificate), so phones on mobile data reach the volunteer pages and
+the browser can give the help page the phone's position. `setup.sh` finds the kind of server by itself:
 
-**1. The server.** Vultr (with the MLH credits) → Deploy → **Cloud GPU**, location **Frankfurt**, a plan with at least
-**16 GB of GPU memory** (A40 16 GB ≈ $0.58/h; A16 16 GB ≈ $0.47/h but a slower GPU; L40S 48 GB ≈ $1.67/h, the
-fastest), an **Ubuntu 22.04/24.04 image with the NVIDIA driver**, and your SSH key (or the root password from the
-console). **A stopped server is still billed: destroy it after the presentation.**
+| | CPU server (Shared / Dedicated CPU) | Cloud GPU |
+|---|---|---|
+| Detection | YOLO26n ONNX at 640 px, 10 frames/s (YOLO26s from 8 cores) | YOLO26m at 1280 px (CUDA PyTorch) |
+| AI check | **Gemini only** (`GEMINI_API_KEY` is required) | Qwen3-VL through Ollama on the server, Gemini when it is unsure |
+| Measured | accident.mp4 on 2 cores: confirmed at +3.4 s, no frame skipped | as on the laptop |
+
+On the CPU, YOLO26s takes ~200 ms a frame on 2 cores (it falls behind the video and misses the accident.mp4 crash),
+YOLO26n ~65 ms. Qwen3-VL on a processor would take minutes per incident, so the CPU setup installs no Ollama.
+
+**1. The server.** Vultr → Compute → Instances → **Create Instance**: **Shared CPU** (or Dedicated CPU), location
+**Frankfurt**, **4 vCPU / 8 GB** (2 vCPU / 4 GB also works), **Ubuntu 24.04 LTS x64**, Auto Backups off, hostname
+`visionsentinel`. With a Cloud GPU plan instead: at least 16 GB of GPU memory and an image with the NVIDIA driver.
+**A stopped server is still billed: destroy it after the presentation.**
 
 **2. The code** (the repository is private: give the server a read-only deploy key):
 
@@ -356,25 +394,100 @@ ssh root@SERVER_IP
 ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub
 # GitHub → the repository → Settings → Deploy keys → Add deploy key: paste it, leave "write access" off
 git clone git@github.com:plugarviorel13-a11y/Vision-Sentinal-versions.git /opt/visionsentinel
-cp /opt/visionsentinel/.env.example /opt/visionsentinel/.env && nano /opt/visionsentinel/.env   # VS_OPERATOR_PASSWORD=...
 ```
 
-**3. The test clips** (not in git), from the laptop's PowerShell:
+**3. The clips** (not in git), from the laptop's PowerShell, in the project folder:
 
 ```powershell
 ssh root@SERVER_IP "mkdir -p /opt/visionsentinel/data/videos"
-scp data\videos\bikecrash.mp4 data\videos\accident.mp4 root@SERVER_IP:/opt/visionsentinel/data/videos/
+scp data\videos\accident.mp4 data\videos\bikecrash.mp4 root@SERVER_IP:/opt/visionsentinel/data/videos/
 ```
 
-**4. Install and start** (~10 minutes: CUDA PyTorch, models, Ollama + `qwen3-vl:4b-instruct`, tests, Caddy, the
-service): `bash /opt/visionsentinel/deploy/vultr/setup.sh`. It prints the dashboard address at the end.
+**4. Install and start** (~5 minutes on a CPU server, ~10 on a GPU): `bash /opt/visionsentinel/deploy/vultr/setup.sh`.
+It asks for the Gemini key, the Tiger Data URL and an operator password (typed hidden in the server's terminal, kept
+in `/opt/visionsentinel/.env`, never in git; Enter skips one), runs the tests and prints the address at the end.
 
-What the server plays is set in `/opt/visionsentinel/.env` (then `systemctl restart visionsentinel`):
-`VS_MODE=demo` plays the clips in `data/videos` one after another, keeping each result on screen for
-`VS_DEMO_LINGER` seconds; `VS_MODE=live` runs the Giroc camera and falls back to the clips while it is offline.
-`VS_OPERATOR_PASSWORD` locks the zone editor (watching needs no password; the browser asks once). Logs:
-`journalctl -u visionsentinel -f`. New code from GitHub: `bash /opt/visionsentinel/deploy/vultr/update.sh`.
-The laptop setup stays the offline backup: the same command as before runs everything locally.
+**What the server plays**, one source at a time (`bash /opt/visionsentinel/deploy/vultr/mode.sh <mode>` switches and
+restarts):
+- `present`: the presentation clip (`VS_PRESENT_CLIP`, accident.mp4, the first `VS_PRESENT_SECONDS` = 12.5 s) waits
+  for **Start** on the main page (the operator password is asked once), alerts every signed-up volunteer (DEMO), keeps
+  the result on screen for `VS_PRESENT_LINGER` seconds (30 min), then waits for Start again. `mode.sh restart` gives
+  a fresh demo at once (for the next jury);
+- `live`: the Giroc camera; while it is offline, one round of the clips, then it tries again;
+- `demo` (default): all the clips in `data/videos`, one after another, each result on screen for `VS_DEMO_LINGER` s.
+
+The dashboard gets a lighter picture than the analysis uses (`--stream-width 960 --stream-quality 70`, set by
+`VS_STREAM_WIDTH` / `VS_STREAM_QUALITY`): accident.mp4 frames go from ~183 KB to ~67 KB, so the video stays smooth over
+the internet; the boxes are still drawn sharp by the browser at the right spots.
+**The laptop analyses, the server hosts the site** (`mode.sh laptop`): the server's own analysis stops, Caddy keeps
+`https://<server>.sslip.io`, and the laptop (RTX 4060: YOLO26m + Qwen3-VL through Ollama, Gemini when Qwen is unsure)
+is reached through an ssh tunnel, so phones still use the public HTTPS address on any network.
+
+Once, on the laptop: an ssh key, so the tunnel never stops at a password prompt and can reconnect by itself
+(`ssh-keygen -t ed25519`, Enter three times; then copy it to the server, the last time the password is asked):
+
+```powershell
+type $HOME\.ssh\id_ed25519.pub | ssh root@SERVER_IP "mkdir -p ~/.ssh && tr -d '\r' >> ~/.ssh/authorized_keys && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys"
+```
+
+Then, on the server `bash /opt/visionsentinel/deploy/vultr/mode.sh laptop`, and on the laptop (project folder):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\vultr\laptop.ps1 -Server SERVER_IP           # the demo clip
+powershell -ExecutionPolicy Bypass -File deploy\vultr\laptop.ps1 -Server SERVER_IP -Live     # the Giroc camera
+```
+
+`laptop.ps1` sets `VS_PUBLIC_URL` (QR code, pushes and help pages on the public address), checks that Ollama answers,
+gives browsers that come through the public address a lighter picture (`--remote-width 800 --remote-quality 60
+--remote-fps 10`, ~40 KB a frame; the laptop's own browser and the projector at `localhost` keep the full one),
+opens `tunnel.ps1` in its own window (it reconnects after a network drop; `gateway.sh` makes the server drop a dead
+tunnel within ~45 s so the new one gets the port) and runs the analysis. While nothing answers on the server's port
+(a restart, the tunnel reconnecting), Caddy serves `offline.html`, a "reconnecting" page that reopens by itself. The
+projector can show `http://localhost:8080`. Volunteers who signed up on the server are in the server's list, not the
+laptop's. Back to the server's own analysis: `mode.sh present`.
+
+A clip plays in real time, and frames the laptop cannot keep up with are skipped: on 14 Nov (laptop slower than on
+13 Nov, every frame also encoded into annotated.mp4) 577 of 962 frames of a 1080p clip were skipped and its crash was
+missed (score 0.61; 0.93 with every 15 fps frame). So `laptop.ps1` analyses clips at `-Fps 15` (the benchmark's rate)
+without annotated.mp4 (`--no-video`). Replayed with the laptop's own detections: 0 frames skipped at 62 ms a frame,
+confirmed at 0.92; at 80 ms a frame 74 skipped, still confirmed. Keep the laptop on its charger, power mode "Best
+performance". The terminal's last lines show `skipped_late_frames` (in `runs/<clip>/summary.json`).
+
+**Mobile networks in Romania block `sslip.io`** (14 Nov: "Acces neautorizat ... restricționat în baza deciziei
+autorităților" on mobile data, and on an iPhone "This connection is not private" for the same block page). On Wi-Fi it
+works. For the phones, give the server a name of its own: a free one at duckdns.org (sign in, add e.g.
+`visionsentinel`, IP = the server's) or any domain with an A record to the server. Then on the server
+`bash /opt/visionsentinel/deploy/vultr/gateway.sh "visionsentinel.duckdns.org, SERVER-IP-WITH-DASHES.sslip.io"`
+(Caddy gets the certificate for both names) and on the laptop `laptop.ps1 -Server SERVER_IP -Domain
+visionsentinel.duckdns.org` (the QR code and the pushes use the domain; the tunnel still goes to the IP).
+
+**One site, two analyses: the demo and the live Giroc camera.** In laptop mode the server's processor is free, so
+`mode.sh laptop` also starts `visionsentinel-live.service`: the server analyses the live Giroc camera itself (YOLO26n
+on its processor, Gemini as the AI check, history in Tiger, **no volunteer alerts**: the volunteers belong to the demo)
+on 127.0.0.1:8081, and Caddy shows it at **`https://<address>/live/`** next to the laptop's demo at `/`. The main
+page and the dashboard link to it ("Giroc live camera", `laptop.ps1` sets `VS_LIVE_URL`), the live page links back
+("Demo"). It stays on when the laptop is off; the "reconnecting" page of the main address then offers the live camera.
+The dashboard and the zone editor use relative links only, so the same pages work under `/live/`.
+
+```bash
+bash /opt/visionsentinel/deploy/vultr/mode.sh live-page off    # stop it (the camera's stream is tens of GB a day)
+bash /opt/visionsentinel/deploy/vultr/mode.sh live-page on     # start it again
+journalctl -u visionsentinel-live -f                           # its log
+```
+
+If the camera stops sending a picture, the live page says so ("The camera is not sending a picture right now", with
+the reason) and keeps asking for the stream every 30 s. A link inside the town hall's own network (100.x, 10.x,
+192.168.x), which the player also contains, is never used from outside (`VS_ALLOW_PRIVATE_STREAMS=1` on a computer
+inside that network). To see what the camera page offers from the server:
+`cd /opt/visionsentinel && sudo -u vs .venv/bin/python scripts/check_stream.py configs/cameras/giroc_cam04.yaml`.
+
+`mode.sh present | live | demo` stop the live page (the processor goes to the server's own analysis). `gateway.sh`
+remembers the site's names (`VS_DOMAIN` in `.env`), so `mode.sh` keeps both the DuckDNS name and the sslip one.
+
+Gemini's answers for test clips are kept in `runs/gemini_cache` (same clip, same moment), so after one rehearsal of
+the presentation the demo no longer depends on the free quota. Logs: `journalctl -u visionsentinel -f`. New code from
+GitHub: `bash /opt/visionsentinel/deploy/vultr/update.sh`. The laptop setup stays the offline backup: the same
+command as before runs everything locally, on its GPU.
 
 ## History in Tiger Data (TimescaleDB)
 
@@ -511,6 +624,8 @@ visionsentinel/
   incidents/keyframes.py choosing the clear frames + crops of the incident area
   incidents/manager.py   after confirmation: frames -> AI check -> dossier -> queue (in the background)
   incidents/dossier.py   clip, incident.json, report.pdf, alert.cap.xml (CAP 1.2), manifest.sha256
+  incidents/report_html.py  report.html: the incident report as one web page (key frames embedded, Print / Save
+                         PDF; dark red, the logo orange; motion values in km/h and m/s²) - the dashboard's Report
   verify/vlm.py          Qwen3-VL through Ollama: fixed-schema JSON + the decision (verified/rejected/...)
   dispatch/outbox.py     the offline queue + ntfy / Telegram / webhook channels
   server/hub.py          live state (frames + overlay, events, stats) shared with the dashboard
